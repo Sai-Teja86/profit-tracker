@@ -65,6 +65,7 @@ select { min-height: 44px; max-width: 100%; padding: var(--space-2xs) var(--spac
 dialog { border: 0; width: min(92vw, 420px); }
 dialog::backdrop { background: color-mix(in oklab, var(--color-card-ink) 60%, transparent); }
 dialog form { display: grid; }
+dialog select { width: 100%; }
 .members li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-block: var(--space-xs); border-bottom: var(--rule-hair) solid var(--color-rule); overflow-wrap: anywhere; }
 /* icons */
 .i { display: inline-grid; flex: none; }
@@ -125,6 +126,7 @@ input, select { font-size: var(--text-md); }
   .tiles { gap: var(--space-xs); }
   #details .tiles, #report .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #details .tiles > .tile:first-child, #report .tile:first-child { grid-column: 1 / -1; }
+  #details .tile:last-child:nth-child(even), #report .tile:last-child:nth-child(even) { grid-column: 1 / -1; }
   .tile b { font-size: var(--text-md); }
   #details .tile, #report .tile { padding-inline: var(--space-sm); }
   .figure { font-size: var(--text-3xl); }

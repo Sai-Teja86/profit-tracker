@@ -19,7 +19,7 @@ const valid = d => d && Array.isArray(d.people) && d.people.every(p =>
   typeof p.name === 'string' && Number.isFinite(p.capital) && Number.isFinite(p.myPct) &&
   p.myPct >= 0 && p.myPct <= 100 && Array.isArray(p.entries) && p.entries.every(e =>
     isRow(e) && (e.withdrawn === undefined || (Number.isInteger(e.withdrawn) && e.withdrawn >= 0))) &&
-  (p.investments === undefined || (Array.isArray(p.investments) && p.investments.every(isRow))));
+  (p.investments === undefined || (Array.isArray(p.investments) && p.investments.every(v => isRow(v) && (v.from === undefined || typeof v.from === 'string')))));
 // Older saves have no profile id or start date.
 const upgrade = d => {
   d.people.forEach(p => { p.id = typeof p.id === "string" && /^[a-z0-9]+$/.test(p.id) ? p.id : uid(); p.startDate = p.startDate || ''; p.investments = p.investments || []; });
@@ -121,16 +121,23 @@ showLanguage();
 
 const signClass = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 
+// An investment may carry `from`: the profile whose withdrawn money paid for it.
+// Same profile: put back. Another profile: given to this one. If that profile is gone, it counts as new money.
+const byId = id => data.people.find(o => o.id === id);
 // Groww holds everything put in plus all profit, less what was taken out.
-const inGroww = s => s.capital + s.gross - s.withdrawn;
-// A withdrawal only moves money out of Groww; it is still yours.
-const withMe = s => s.capital + s.mine;
+const inGroww = s => s.capital + s.putBack + s.gross - s.withdrawn;
+// A withdrawal only moves money out of Groww; it is still yours until it is given to someone.
+const withMe = s => s.capital + s.mine - s.given;
+const inHand = s => s.withdrawn - s.putBack - s.given;
 function summary(p) {
+  const add = list => list.reduce((n, v) => n + v.paise, 0);
+  const putBack = add(p.investments.filter(v => v.from === p.id));
+  const given = add(data.people.filter(o => o !== p).flatMap(o => o.investments.filter(v => v.from === p.id)));
   return p.entries.reduce((s, e) => {
     const x = split(e.paise, p);
     s.gross += e.paise; s.mine += x.mine; s.broker += x.broker; s.withdrawn += e.withdrawn || 0;
     return s;
-  }, { gross: 0, mine: 0, broker: 0, withdrawn: 0, capital: p.investments.reduce((n, v) => n + v.paise, Math.round(p.capital * 100)) });
+  }, { gross: 0, mine: 0, broker: 0, withdrawn: 0, putBack, given, capital: Math.round(p.capital * 100) + add(p.investments) - putBack });
 }
 
 function save() {
@@ -167,10 +174,11 @@ function figure(key, value, cls = '') {
   return b;
 }
 // The first two rows are the headline figures; the dashboard shows those larger, on their own.
-const rowsFor = (s, total, share) => [
-  [total, withMe(s), 'wallet'], ['Amount in Groww', inGroww(s), 'bank'], ['Invested', s.capital, 'coins'],
+const rowsFor = (s, total, share, invested = s.capital) => [
+  [total, withMe(s), 'wallet'], ['Amount in Groww', inGroww(s), 'bank'], ['Invested', invested, 'coins'],
   ['Total profit / loss', s.gross, s.gross < 0 ? 'down' : 'up', true], [share, s.mine, 'user', true],
-  ['Broker share', s.broker, 'briefcase', true], ['Withdrawn', s.withdrawn, 'withdraw']];
+  ['Broker share', s.broker, 'briefcase', true], ['Withdrawn', s.withdrawn, 'withdraw'],
+  ['Withdrawn, in hand', inHand(s), 'wallet']];
 function tiles(key, rows, onAdd) {
   const box = el('div', undefined, 'tiles');
   rows.forEach(([k, v, pic, signed]) => {
@@ -199,7 +207,7 @@ function monthTable() {
   };
   data.people.forEach(p => {
     if (p.capital) add(p.startDate, 'invested', Math.round(p.capital * 100));
-    p.investments.forEach(v => add(v.date, 'invested', v.paise));
+    p.investments.filter(v => !byId(v.from)).forEach(v => add(v.date, 'invested', v.paise)); // new money only
     p.entries.forEach(e => {
       const x = split(e.paise, p);
       add(e.date, 'gross', e.paise);
@@ -277,7 +285,34 @@ function closeDialogs() {
   $('newDialog').close();
 }
 
+// Where the money comes from: new, or what a profile has withdrawn and still holds.
+function fillSources(select, first) {
+  const people = data.people.filter(p => inHand(summary(p)) > 0).sort((a, b) => (b === first) - (a === first));
+  select.replaceChildren(new Option(t('New money'), ''), ...people.map(p =>
+    new Option(t('{name}: withdrawn money ({amount})', { name: p.name, amount: money(inHand(summary(p))) }), p.id)));
+}
+function enoughInHand(select, input) {
+  const left = select.value ? inHand(summary(byId(select.value))) : Infinity;
+  const ok = Math.round(Number(input.value) * 100) <= left;
+  input.setCustomValidity(ok ? '' : t('Only {amount} is in hand.', { amount: money(left) }));
+  return ok || input.reportValidity();
+}
+[['invFrom', 'invAmount'], ['newFrom', 'newCapital']].forEach(([a, b]) =>
+  $(a).onchange = $(b).oninput = () => $(b).setCustomValidity(''));
+// Money already put back or given away cannot be un-withdrawn.
+function setEntries(p, next) {
+  const old = p.entries, before = inHand(summary(p));
+  p.entries = next;
+  const after = inHand(summary(p));
+  if (after >= 0 || after >= before) return true;
+  p.entries = old;
+  alert(t('Part of this withdrawn money was put back or given to someone. Delete that investment first.'));
+  return false;
+}
+
 function openInvestment() {
+  fillSources($('invFrom'), current());
+  $('invAmount').setCustomValidity('');
   $('invDate').value = today();
   $('invAmount').value = '';
   $('invDialog').showModal();
@@ -299,7 +334,7 @@ function render() {
 
 function renderHome() {
   $('cards').replaceChildren();
-  const all = { gross: 0, mine: 0, broker: 0, withdrawn: 0, capital: 0 };
+  const all = { gross: 0, mine: 0, broker: 0, withdrawn: 0, putBack: 0, given: 0, capital: 0 };
   data.people.forEach(p => {
     const s = summary(p);
     for (const k in all) all[k] += s[k];
@@ -315,7 +350,9 @@ function renderHome() {
     del.setAttribute('aria-label', t('Delete profile {name}', { name: p.name }));
     del.append(icon('trash'));
     del.onclick = async () => {
-      if (!confirm(t('Delete profile "{name}" and its {n} entries? This cannot be undone.', { name: p.name, n: p.entries.length }))) return;
+      const back = p.investments.filter(v => v.from !== p.id && byId(v.from)).reduce((n, v) => n + v.paise, 0);
+      if (!confirm(t('Delete profile "{name}" and its {n} entries? This cannot be undone.', { name: p.name, n: p.entries.length }) +
+        (back ? '\n\n' + t('{amount} that came from other profiles goes back to them as money in hand.', { amount: money(back) }) : ''))) return;
       const from = account;
       if (!await confirmCode(t('Deleting profile "{name}".', { name: p.name })) || account !== from) return;
       data.people = data.people.filter(o => o.id !== p.id); // by id: the data may have been reloaded meanwhile
@@ -327,7 +364,7 @@ function renderHome() {
   if (!data.people.length) $('cards').append(el('p', t('No profiles yet. Press New profile to add one.'), 'empty'));
   $('combined').textContent = money(withMe(all));
   $('combinedGroww').textContent = money(inGroww(all));
-  $('report').replaceChildren(tiles('all', rowsFor(all, 'Total with us', 'Our share').slice(2)));
+  $('report').replaceChildren(tiles('all', rowsFor(all, 'Total with us', 'Our share', all.capital - all.given).slice(2)));
   $('months').replaceChildren(monthTable());
 }
 
@@ -338,12 +375,15 @@ function renderProfile(p) {
     field('Name', 'text', p.name, v => p.name = v.trim() || p.name),
     once('Start date', p.startDate, p.startDate.split('-').reverse().join('-'),
       () => field('Start date', 'date', p.startDate, v => p.startDate = v)),
-    once('First investment', p.capital, money(Math.round(p.capital * 100)),
-      () => field('First investment (₹)', 'number', p.capital, v => p.capital = Math.max(0, Number(v) || 0))),
+    // started with money from another profile: there is no separate first investment to ask for
+    ...!p.capital && p.investments.some(v => v.from) ? [] : [once('First investment', p.capital, money(Math.round(p.capital * 100)),
+      () => field('First investment (₹)', 'number', p.capital, v => p.capital = Math.max(0, Number(v) || 0)))],
     field('My share %', 'number', p.myPct, v => p.myPct = Math.min(100, Math.max(0, Number(v) || 0))),
     field('Broker shares losses', 'checkbox', p.shareLoss, v => p.shareLoss = v));
   const head1 = el('section'), sec = el('section');
-  head1.append(el('h2', p.name), tiles(p.id, rowsFor(s, 'Total with me', 'My share'), openInvestment));
+  const rows0 = rowsFor(s, 'Total with me', 'My share');
+  if (s.given) rows0.push(['Given to others', s.given, 'users']);
+  head1.append(el('h2', p.name), tiles(p.id, rows0, openInvestment));
   sec.append(fields);
   $('details').replaceChildren(head1, sec);
 
@@ -352,15 +392,23 @@ function renderProfile(p) {
     .forEach(h => head.append(el('th', t(h))));
   table.append(head);
   let running = Math.round(p.capital * 100), held = running;
-  const all = [...p.investments.map(v => ({ ...v, added: true })), ...p.entries];
-  // same day: the investment counts before that day's return
-  all.sort((a, b) => a.date.localeCompare(b.date) || Boolean(b.added) - Boolean(a.added));
+  const all = [...p.investments.map(v => ({ ...v, added: true, order: v.from === p.id ? 2 : 0 })), ...p.entries.map(e => ({ ...e, order: 1 })),
+    ...data.people.filter(o => o !== p).flatMap(o => o.investments.filter(v => v.from === p.id).map(v => ({ ...v, to: o.name, order: 3 })))];
+  // same day: new money first, then that day's return and withdrawal, then what was done with the withdrawn money
+  all.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
   const rows = all.map(e => {
     const tr = el('tr'), td = el('td'), del = iconButton('trash', t('Delete {date}', { date: e.date }));
     if (e.id === fresh) tr.className = 'fresh';
     tr.append(el('td', e.date));
-    if (e.added) {
-      running += e.paise;
+    let note = e.note || '';
+    if (e.to !== undefined) {
+      running -= e.paise;
+      note = t('Given to {name}: {amount}', { name: e.to, amount: money(e.paise) });
+      tr.append(el('td'), el('td'), el('td'), el('td'), el('td'));
+    } else if (e.added) {
+      if (e.from === p.id) note = t('Reinvested');
+      else if (byId(e.from)) note = t('From {name}', { name: byId(e.from).name });
+      if (e.from !== p.id) running += e.paise;
       held += e.paise;
       tr.append(el('td', money(e.paise)), el('td'), el('td'), el('td'), el('td'));
     } else {
@@ -374,15 +422,15 @@ function renderProfile(p) {
       edit.onclick = () => startEdit(e);
       td.append(edit);
     }
-    tr.append(el('td', money(running)), el('td', money(held), held < 0 ? 'neg' : ''), el('td', e.note || '', 'note'));
+    tr.append(el('td', money(running)), el('td', money(held), held < 0 ? 'neg' : ''), el('td', note, 'note'));
     del.onclick = () => {
       if (!confirm(t(e.added ? 'Delete the {date} investment for {name}?' : 'Delete the {date} entry for {name}?', { date: e.date, name: p.name }))) return;
       if (e.added) p.investments = p.investments.filter(o => o.id !== e.id);
-      else p.entries = p.entries.filter(o => o.id !== e.id);
+      else if (!setEntries(p, p.entries.filter(o => o.id !== e.id))) return;
       stopEdit();
       save();
     };
-    td.append(del);
+    if (e.to === undefined) td.append(del); // a gift is deleted from the profile that received it
     tr.append(td);
     return tr;
   });
@@ -426,16 +474,16 @@ $('form').onsubmit = ev => {
     withdrawn: Math.round(Number($('withdrawn').value) * 100),
     note: $('note').value.trim()
   };
-  p.entries = p.entries.filter(e => e.id !== entry.id);
-  p.entries.push(entry);
+  if (!setEntries(p, [...p.entries.filter(e => e.id !== entry.id), entry])) return;
   fresh = entry.id;
   stopEdit();
   save();
 };
 $('addInvestment').onsubmit = ev => {
   ev.preventDefault();
+  if (!enoughInHand($('invFrom'), $('invAmount'))) return;
   fresh = uid();
-  current().investments.push({ id: fresh, date: $('invDate').value, paise: Math.round(Number($('invAmount').value) * 100) });
+  current().investments.push({ id: fresh, date: $('invDate').value, paise: Math.round(Number($('invAmount').value) * 100), ...$('invFrom').value && { from: $('invFrom').value } });
   $('invDialog').close();
   save();
 };
@@ -444,12 +492,18 @@ $('addProfile').onsubmit = ev => {
   ev.preventDefault();
   const name = $('newName').value.trim();
   if (!name) return;
-  data.people.push(blank(name, Number($('newCapital').value), $('newStart').value));
+  if (!enoughInHand($('newFrom'), $('newCapital'))) return;
+  const from = $('newFrom').value, amount = Number($('newCapital').value);
+  const made = blank(name, from ? 0 : amount, $('newStart').value);
+  if (from && amount) made.investments.push({ id: uid(), date: made.startDate, paise: Math.round(amount * 100), from });
+  data.people.push(made);
   $('newDialog').close();
   save();
 };
 $('openNew').onclick = () => {
   $('addProfile').reset();
+  $('newCapital').setCustomValidity('');
+  fillSources($('newFrom'));
   $('newStart').value = today();
   $('newDialog').showModal();
 };

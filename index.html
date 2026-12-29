@@ -8,7 +8,7 @@
 <meta name="description" content="Track daily returns and the profit split for each profile.">
 <title>Profit Split Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&family=Noto+Sans+Telugu:wght@500;700;800&display=swap" rel="stylesheet">
-<link href="style.css?v=10" rel="stylesheet">
+<link href="style.css?v=11" rel="stylesheet">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -95,6 +95,7 @@
   <h2 id="invTitle" data-icon="coins">Add investment</h2>
   <form id="addInvestment">
     <label>Date <input id="invDate" type="date" required></label>
+    <label>Money from <select id="invFrom"></select></label>
     <label>Amount (₹) <input id="invAmount" type="number" min="0.01" step="0.01" required></label>
     <button class="primary" data-icon="plus">Add investment</button>
     <button type="button" id="invCancel" data-icon="close">Cancel</button>
@@ -105,6 +106,7 @@
   <form id="addProfile">
     <label>Name <input id="newName" type="text" maxlength="60" required></label>
     <label>Start date <input id="newStart" type="date" required></label>
+    <label>Money from <select id="newFrom"></select></label>
     <label>Investment (₹) <input id="newCapital" type="number" min="0" step="0.01" required></label>
     <button class="primary" data-icon="plus">Add profile</button>
     <button type="button" id="newCancel" data-icon="close">Cancel</button>
@@ -124,7 +126,7 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script src="lang.js?v=1"></script>
-<script src="app.js?v=12"></script>
+<script src="lang.js?v=2"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
