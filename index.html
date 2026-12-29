@@ -9,8 +9,19 @@
 <link href="style.css" rel="stylesheet">
 </head>
 <body>
-<header class="bar"><div class="container"><h1>Profit Split Tracker</h1></div></header>
+<header class="bar"><div class="container"><h1>Profit Split Tracker</h1>
+  <div class="row" id="account" hidden><span id="sync" role="status"></span><button id="signOut">Sign out</button></div>
+</div></header>
 <main class="container">
+<section class="card login" id="login" hidden>
+  <h2>Sign in</h2>
+  <form id="loginForm">
+    <label>Email <input id="email" type="email" autocomplete="username" required></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Sign in</button>
+  </form>
+  <p id="loginMsg" role="alert"></p>
+</section>
 <div id="home">
   <p>Combined total</p>
   <p class="figure" id="combined"></p>
@@ -29,7 +40,7 @@
   </section>
   <section>
     <h2>Backup</h2>
-    <p>Data stays in this browser only. Export regularly.</p>
+    <p>Data is saved to your account. Export a copy now and then.</p>
     <div class="row">
       <button id="export">Export backup</button>
       <label>Import backup <input id="import" type="file" accept=".json"></label>
@@ -57,8 +68,11 @@
 </div>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 <script>
 const KEY = 'profitTracker.v1';
+const DIRTY = KEY + '.unsent';
+const OWNER = KEY + '.owner';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 const blank = (name, capital = 0, startDate = '') =>
   ({ id: uid(), name, startDate, capital, myPct: 60, shareLoss: false, entries: [] });
@@ -109,7 +123,9 @@ function summary(p) {
 
 function save() {
   localStorage.setItem(KEY, JSON.stringify(data));
+  localStorage.setItem(DIRTY, '1');
   render();
+  push();
 }
 
 function field(labelText, type, value, onChange) {
@@ -145,6 +161,9 @@ function totals(s) {
 }
 
 function render() {
+  if (!userId) return showLogin();
+  $('login').hidden = true;
+  $('account').hidden = false;
   const p = current();
   $('home').hidden = !!p;
   $('profile').hidden = !p;
@@ -286,7 +305,104 @@ $('import').onchange = async ev => {
 };
 
 $('date').value = $('newStart').value = today();
-render();
+
+// Cloud sync. The publishable key is meant to be public; row level security protects the data.
+const db = window.supabase?.createClient('https://eistdoqsjkofaqgjcggg.supabase.co', 'sb_publishable_-3LFGuCROt3x2ICoL0rxaQ_NbSB-RJR');
+let userId = null;
+let queue = Promise.resolve();
+const status = text => $('sync').textContent = text;
+
+function showLogin() {
+  $('login').hidden = false;
+  $('account').hidden = $('home').hidden = $('profile').hidden = true;
+}
+
+// Uploads run one after another, so an older save cannot overwrite a newer one.
+function push() {
+  queue = queue.then(async () => {
+    if (!userId) return;
+    status('Saving…');
+    const sent = JSON.stringify(data);
+    const { error } = await db.from('tracker_data')
+      .upsert({ user_id: userId, data: JSON.parse(sent), updated_at: new Date().toISOString() });
+    if (error) return status('Not saved to cloud');
+    if (sent === JSON.stringify(data)) localStorage.removeItem(DIRTY);
+    status('Saved');
+  }).catch(() => status('Not saved to cloud'));
+  return queue;
+}
+
+async function pull() {
+  const id = userId;
+  const { data: row, error } = await db.from('tracker_data').select('data').eq('user_id', id).maybeSingle();
+  if (userId !== id) return true;
+  if (error) return false;
+  if (row && valid(row.data)) {
+    data = upgrade(row.data);
+    localStorage.setItem(KEY, JSON.stringify(data));
+    localStorage.removeItem(DIRTY);
+    status('Saved');
+  } else if (!row) await push(); // first sign-in uploads what this browser already has
+  else return false;
+  return true;
+}
+
+async function start(id) {
+  if (id === userId) return;
+  const owner = localStorage.getItem(OWNER);
+  if (owner && owner !== id) { // another account used this browser
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(DIRTY);
+    data = upgrade({ people: [blank('Me'), blank('Father')] });
+  }
+  userId = id;
+  localStorage.setItem(OWNER, id);
+  const unsent = localStorage.getItem(DIRTY) && owner === id;
+  if (unsent && confirm('This browser has changes that are not in the cloud. Upload them and replace the cloud copy?')) await push();
+  else if (!await pull()) {
+    userId = null;
+    showLogin();
+    $('loginMsg').textContent = 'Signed in, but your data could not be loaded. Reload to try again.';
+    return;
+  }
+  render();
+}
+
+function leave() {
+  userId = null;
+  stopEdit();
+  location.hash = '';
+  data = upgrade({ people: [blank('Me'), blank('Father')] });
+  showLogin();
+}
+
+$('loginForm').onsubmit = async ev => {
+  ev.preventDefault();
+  $('loginMsg').textContent = 'Signing in…';
+  const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  $('loginMsg').textContent = error ? error.message : '';
+  if (!error) $('password').value = '';
+};
+$('signOut').onclick = async () => {
+  await queue;
+  if (localStorage.getItem(DIRTY) && !confirm('Some changes are not saved to the cloud and will be lost. Sign out anyway?')) return;
+  [KEY, DIRTY, OWNER].forEach(k => localStorage.removeItem(k));
+  await db.auth.signOut({ scope: 'local' });
+  leave();
+};
+// Pick up changes made on another device.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !userId || editing) return;
+  if (localStorage.getItem(DIRTY)) push();
+  else if (await pull()) render();
+});
+
+showLogin();
+if (db) db.auth.onAuthStateChange((event, session) => {
+  // Deferred: calling Supabase inside this callback can deadlock.
+  setTimeout(() => session ? start(session.user.id) : userId && leave(), 0);
+});
+else $('loginMsg').textContent = 'Could not load the sign-in library. Check your connection.';
 </script>
 </body>
 </html>
