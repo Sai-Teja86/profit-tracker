@@ -101,8 +101,8 @@ const signClass = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 
 // Groww holds everything put in plus all profit, less what was taken out.
 const inGroww = s => s.capital + s.gross - s.withdrawn;
-// Your part of that: withdrawals count against you, not the broker.
-const withMe = s => s.capital + s.mine - s.withdrawn;
+// A withdrawal only moves money out of Groww; it is still yours.
+const withMe = s => s.capital + s.mine;
 function summary(p) {
   return p.entries.reduce((s, e) => {
     const x = split(e.paise, p);
@@ -249,7 +249,7 @@ function renderProfile(p) {
       tr.append(el('td', money(e.paise)), el('td'), el('td'), el('td'), el('td'));
     } else {
       const x = split(e.paise, p);
-      running += x.mine - (e.withdrawn || 0);
+      running += x.mine;
       held += e.paise - (e.withdrawn || 0);
       tr.append(el('td'), el('td', money(e.paise), signClass(e.paise)),
         el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)),
