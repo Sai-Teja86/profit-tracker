@@ -94,10 +94,23 @@ function totals(s) {
   [['Total with me', s.capital + s.mine], ['Invested', s.capital], ['Total profit / loss', s.gross], ['My share', s.mine], ['Broker share', s.broker]]
     .forEach(([k, v], i) => {
       const tile = el('div', undefined, 'tile');
-      tile.append(el('span', k), el('b', money(v), i > 1 ? signClass(v) : ''));
+      const label = el('span', k);
+      if (k === 'Invested') {
+        const add = el('button', '+ Add', 'add');
+        add.setAttribute('aria-label', 'Add investment');
+        add.onclick = openInvestment;
+        label.append(' ', add);
+      }
+      tile.append(label, el('b', money(v), i > 1 ? signClass(v) : ''));
       box.append(tile);
     });
   return box;
+}
+
+function openInvestment() {
+  $('invDate').value = today();
+  $('invAmount').value = '';
+  $('invDialog').showModal();
 }
 
 function render() {
@@ -228,9 +241,10 @@ $('form').onsubmit = ev => {
 $('addInvestment').onsubmit = ev => {
   ev.preventDefault();
   current().investments.push({ id: uid(), date: $('invDate').value, paise: Math.round(Number($('invAmount').value) * 100) });
-  $('invAmount').value = '';
+  $('invDialog').close();
   save();
 };
+$('invCancel').onclick = () => $('invDialog').close();
 $('addProfile').onsubmit = ev => {
   ev.preventDefault();
   const name = $('newName').value.trim();
@@ -240,7 +254,7 @@ $('addProfile').onsubmit = ev => {
   $('newStart').value = today();
   save();
 };
-window.onhashchange = () => { stopEdit(); $('invAmount').value = ''; $('invDate').value = today(); render(); };
+window.onhashchange = () => { stopEdit(); $('invDialog').close(); render(); };
 $('cancel').onclick = stopEdit;
 
 $('export').onclick = () => {
@@ -281,6 +295,7 @@ const blankData = () => upgrade({ people: [blank('Me'), blank('Father')] });
 const fetchRow = () => db.from('tracker_data').select('data, version').eq('user_id', account).maybeSingle();
 
 function showLogin() {
+  $('invDialog').close();
   $('login').hidden = false;
   ['account', 'tabs', 'home', 'profile', 'family'].forEach(id => $(id).hidden = true);
 }
@@ -440,6 +455,12 @@ function leave() {
   showLogin();
 }
 
+// Opens the user's own mail app with the message ready; the page sends nothing itself.
+function inviteLink(email) {
+  const body = `Hi,\n\nI added you to my Profit Split Tracker.\n\nOpen ${location.origin + location.pathname} and click "Sign in with Google" using ${email}.`;
+  return `mailto:${encodeURIComponent(email).replace('%40', '@')}?subject=${encodeURIComponent('Join my Profit Split Tracker')}&body=${encodeURIComponent(body)}`;
+}
+
 function renderFamily() {
   $('addMember').hidden = !canInvite;
   $('noInvite').hidden = canInvite;
@@ -453,7 +474,10 @@ function renderFamily() {
       await loadShares();
       render();
     };
-    item.append(el('span', f.member_email), del);
+    const actions = el('span', undefined, 'row'), invite = el('a', 'Send invite', 'back');
+    invite.href = inviteLink(f.member_email);
+    actions.append(invite, del);
+    item.append(el('span', f.member_email), actions);
     return item;
   }));
   if (!list.length) $('members').append(el('li', 'No family members yet.'));
@@ -469,9 +493,10 @@ $('addMember').onsubmit = async ev => {
   const { error } = await db.from('family_members').insert({ owner_id: userId, owner_email: myEmail, member_email: email });
   if (error) return say(error.code === '23505' ? 'Already added.' : 'Could not add. Try again.');
   ev.target.reset();
-  say(`Added ${email}.`);
+  say(`Added ${email}. Press Send in your mail app.`);
   await loadShares();
   render();
+  location.href = inviteLink(email);
 };
 
 // Leaving a shared account with unsaved changes would drop them.

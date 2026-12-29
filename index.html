@@ -31,7 +31,7 @@
 <div id="family" hidden>
   <section class="card">
     <h2>Family</h2>
-    <p>People listed here can see and change everything in your account. They sign in with Google using that email. No mail is sent, so tell them yourself.</p>
+    <p>People listed here can see and change everything in your account. They sign in with Google using that email. Use Send invite to mail them the link from your own mail app.</p>
     <form id="addMember">
       <label>Email <input id="memberEmail" type="email" maxlength="254" required></label>
       <button class="primary">Add member</button>
@@ -72,14 +72,6 @@
   <a class="back" href="#">All profiles</a>
   <div id="details"></div>
   <section class="card">
-    <h2>Add investment</h2>
-    <form id="addInvestment">
-      <label>Date <input id="invDate" type="date" required></label>
-      <label>Amount (₹) <input id="invAmount" type="number" min="0.01" step="0.01" required></label>
-      <button class="primary">Add investment</button>
-    </form>
-  </section>
-  <section class="card">
     <h2 id="formTitle">Add day’s return</h2>
     <form id="form">
       <label>Date <input id="date" type="date" required></label>
@@ -94,6 +86,15 @@
     <div class="wrap" id="table"></div>
   </section>
 </div>
+<dialog class="card" id="invDialog" aria-labelledby="invTitle">
+  <h2 id="invTitle">Add investment</h2>
+  <form id="addInvestment">
+    <label>Date <input id="invDate" type="date" required></label>
+    <label>Amount (₹) <input id="invAmount" type="number" min="0.01" step="0.01" required></label>
+    <button class="primary">Add investment</button>
+    <button type="button" id="invCancel">Cancel</button>
+  </form>
+</dialog>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>

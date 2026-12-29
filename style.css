@@ -61,4 +61,8 @@ button.icon-inline { display: grid; place-items: center; width: 44px; padding: 0
 select { min-height: 44px; max-width: 100%; padding: var(--space-2xs) var(--space-sm); border: var(--rule-bar) solid var(--color-rule); border-radius: var(--radius-control); background: var(--color-card); color: var(--color-card-ink); }
 #familyMsg { margin-top: var(--space-sm); }
 .members { list-style: none; margin: var(--space-md) 0 0; padding: 0; }
+.tile button.add { min-height: 32px; margin-left: var(--space-xs); padding: var(--space-3xs) var(--space-sm); }
+dialog { border: 0; width: min(92vw, 420px); }
+dialog::backdrop { background: color-mix(in oklab, var(--color-card-ink) 60%, transparent); }
+dialog form { display: grid; }
 .members li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-block: var(--space-xs); border-bottom: var(--rule-hair) solid var(--color-rule); overflow-wrap: anywhere; }
