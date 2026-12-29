@@ -16,7 +16,7 @@ const isRow = e => typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date
 const valid = d => d && Array.isArray(d.people) && d.people.every(p =>
   typeof p.name === 'string' && Number.isFinite(p.capital) && Number.isFinite(p.myPct) &&
   p.myPct >= 0 && p.myPct <= 100 && Array.isArray(p.entries) && p.entries.every(e =>
-    isRow(e)) &&
+    isRow(e) && (e.withdrawn === undefined || (Number.isInteger(e.withdrawn) && e.withdrawn >= 0))) &&
   (p.investments === undefined || (Array.isArray(p.investments) && p.investments.every(isRow))));
 // Older saves have no profile id or start date.
 const upgrade = d => {
@@ -73,6 +73,8 @@ const ICONS = {
   up: 'M16 7h6v6 M22 7l-8.5 8.5-5-5L2 17',
   down: 'M16 17h6v-6 M22 17l-8.5-8.5-5 5L2 7',
   briefcase: 'M4 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2 M2 13h20',
+  bank: 'M3 21h18 M5 21V10 M10 21V10 M14 21V10 M19 21V10 M12 3l9 5v2H3V8z',
+  withdraw: 'M12 15V3 M7 8l5-5 5 5 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4',
   mail: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M22 7l-10 7L2 7',
   edit: 'M4 20h4L19 9l-4-4L4 16v4z M13 7l4 4',
   trash: 'M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6 M10 11v5 M14 11v5',
@@ -97,12 +99,14 @@ document.querySelectorAll('[data-icon]').forEach(n => n.prepend(icon(n.dataset.i
 
 const signClass = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 
+// Groww holds everything put in plus all profit, less what was taken out.
+const inGroww = s => s.capital + s.gross - s.withdrawn;
 function summary(p) {
   return p.entries.reduce((s, e) => {
     const x = split(e.paise, p);
-    s.gross += e.paise; s.mine += x.mine; s.broker += x.broker;
+    s.gross += e.paise; s.mine += x.mine; s.broker += x.broker; s.withdrawn += e.withdrawn || 0;
     return s;
-  }, { gross: 0, mine: 0, broker: 0, capital: p.investments.reduce((n, v) => n + v.paise, Math.round(p.capital * 100)) });
+  }, { gross: 0, mine: 0, broker: 0, withdrawn: 0, capital: p.investments.reduce((n, v) => n + v.paise, Math.round(p.capital * 100)) });
 }
 
 function save() {
@@ -140,8 +144,8 @@ function figure(key, value, cls = '') {
 }
 function totals(p, s) {
   const box = el('div', undefined, 'tiles');
-  [['Total with me', s.capital + s.mine, 'wallet'], ['Invested', s.capital, 'coins'], ['Total profit / loss', s.gross, s.gross < 0 ? 'down' : 'up'], ['My share', s.mine, 'user'], ['Broker share', s.broker, 'briefcase']]
-    .forEach(([k, v, pic], i) => {
+  [['Total with me', s.capital + s.mine, 'wallet'], ['Amount in Groww', inGroww(s), 'bank'], ['Invested', s.capital, 'coins'], ['Total profit / loss', s.gross, s.gross < 0 ? 'down' : 'up'], ['My share', s.mine, 'user'], ['Broker share', s.broker, 'briefcase'], ['Withdrawn', s.withdrawn, 'withdraw']]
+    .forEach(([k, v, pic]) => {
       const tile = el('div', undefined, 'tile');
       const label = el('span', undefined, 'label');
       label.append(icon(pic), k);
@@ -152,7 +156,7 @@ function totals(p, s) {
         add.onclick = openInvestment;
         label.append(add);
       }
-      tile.append(label, figure(p.id + k, v, i > 1 ? signClass(v) : ''));
+      tile.append(label, figure(p.id + k, v, ['Total profit / loss', 'My share', 'Broker share'].includes(k) || v < 0 ? signClass(v) : ''));
       box.append(tile);
     });
   return box;
@@ -180,15 +184,18 @@ function render() {
 
 function renderHome() {
   $('cards').replaceChildren();
-  let combined = 0;
+  let combined = 0, groww = 0;
   data.people.forEach(p => {
     const s = summary(p);
     combined += s.capital + s.mine;
+    groww += inGroww(s);
     const card = el('div', undefined, 'tile'), title = el('h3'), link = el('a', p.name);
     link.href = '#' + p.id;
     title.append(link);
     const label = el('span', undefined, 'label');
     label.append(icon('wallet'), 'Total with me');
+    const held = el('span', undefined, 'label');
+    held.append(icon('bank'), 'Amount in Groww');
     const del = el('button', undefined, 'icon');
     del.title = 'Delete profile';
     del.setAttribute('aria-label', `Delete profile ${p.name}`);
@@ -198,11 +205,12 @@ function renderHome() {
       data.people = data.people.filter(o => o !== p);
       save();
     };
-    card.append(title, label, el('b', money(s.capital + s.mine)), del);
+    card.append(title, label, el('b', money(s.capital + s.mine)), held, el('b', money(inGroww(s))), del);
     $('cards').append(card);
   });
   if (!data.people.length) $('cards').append(el('p', 'No profiles yet. Add one below.', 'empty'));
   $('combined').textContent = money(combined);
+  $('combinedGroww').textContent = money(groww);
 }
 
 function renderProfile(p) {
@@ -222,10 +230,10 @@ function renderProfile(p) {
   $('details').replaceChildren(head1, sec);
 
   const table = el('table'), head = el('tr');
-  ['Date', 'Investment', 'Profit / loss', 'My share', 'Broker', 'Total with me', 'Note', '']
+  ['Date', 'Investment', 'Profit / loss', 'My share', 'Broker', 'Withdrawn', 'Total with me', 'In Groww', 'Note', '']
     .forEach(h => head.append(el('th', h)));
   table.append(head);
-  let running = Math.round(p.capital * 100);
+  let running = Math.round(p.capital * 100), held = running;
   const all = [...p.investments.map(v => ({ ...v, added: true })), ...p.entries];
   // same day: the investment counts before that day's return
   all.sort((a, b) => a.date.localeCompare(b.date) || Boolean(b.added) - Boolean(a.added));
@@ -235,17 +243,20 @@ function renderProfile(p) {
     tr.append(el('td', e.date));
     if (e.added) {
       running += e.paise;
-      tr.append(el('td', money(e.paise)), el('td'), el('td'), el('td'));
+      held += e.paise;
+      tr.append(el('td', money(e.paise)), el('td'), el('td'), el('td'), el('td'));
     } else {
       const x = split(e.paise, p);
       running += x.mine;
+      held += e.paise - (e.withdrawn || 0);
       tr.append(el('td'), el('td', money(e.paise), signClass(e.paise)),
-        el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)));
+        el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)),
+        el('td', e.withdrawn ? money(e.withdrawn) : ''));
       const edit = iconButton('edit', `Edit ${e.date}`);
       edit.onclick = () => startEdit(e);
       td.append(edit);
     }
-    tr.append(el('td', money(running)), el('td', e.note || '', 'note'));
+    tr.append(el('td', money(running)), el('td', money(held), held < 0 ? 'neg' : ''), el('td', e.note || '', 'note'));
     del.onclick = () => {
       if (!confirm(`Delete ${e.date} ${e.added ? 'investment' : 'entry'} for ${p.name}?`)) return;
       if (e.added) p.investments = p.investments.filter(o => o.id !== e.id);
@@ -263,29 +274,38 @@ function renderProfile(p) {
 }
 
 function startEdit(e) {
+  $('amount').setCustomValidity('');
   editing = e.id;
   $('date').value = e.date;
-  $('amount').value = e.paise / 100;
+  $('amount').value = e.paise || !e.withdrawn ? e.paise / 100 : '';
+  $('withdrawn').value = e.withdrawn ? e.withdrawn / 100 : '';
   $('note').value = e.note || '';
-  $('formTitle').textContent = 'Edit return';
+  $('formTitle').textContent = 'Edit entry';
   $('cancel').hidden = false;
   $('form').scrollIntoView();
 }
 function stopEdit() {
   editing = null;
-  $('amount').value = $('note').value = '';
+  $('amount').value = $('withdrawn').value = $('note').value = '';
+  $('amount').setCustomValidity('');
   $('date').value = today();
-  $('formTitle').textContent = 'Add day’s return';
+  $('formTitle').textContent = 'Add return or withdrawal';
   $('cancel').hidden = true;
 }
 
+$('amount').oninput = $('withdrawn').oninput = () => $('amount').setCustomValidity('');
 $('form').onsubmit = ev => {
   ev.preventDefault();
+  if (!$('amount').value && !$('withdrawn').value) {
+    $('amount').setCustomValidity('Enter a profit / loss, a withdrawal, or both.');
+    return $('amount').reportValidity();
+  }
   const p = current();
   const entry = {
     id: editing || uid(),
     date: $('date').value,
     paise: Math.round(Number($('amount').value) * 100),
+    withdrawn: Math.round(Number($('withdrawn').value) * 100),
     note: $('note').value.trim()
   };
   p.entries = p.entries.filter(e => e.id !== entry.id);

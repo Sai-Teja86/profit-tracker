@@ -8,7 +8,7 @@
 <meta name="description" content="Track daily returns and the profit split for each profile.">
 <title>Profit Split Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet">
-<link href="style.css?v=4" rel="stylesheet">
+<link href="style.css?v=5" rel="stylesheet">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -44,8 +44,10 @@
 </div>
 
 <div id="home">
-  <p>Combined total</p>
-  <p class="figure" id="combined"></p>
+  <div class="sums">
+    <div><p data-icon="wallet">Combined total</p><p class="figure" id="combined"></p></div>
+    <div><p data-icon="bank">Amount in Groww</p><p class="figure held" id="combinedGroww"></p></div>
+  </div>
   <section>
     <h2 data-icon="grid">Profiles</h2>
     <div class="tiles" id="cards"></div>
@@ -73,10 +75,11 @@
   <a class="back" href="#" data-icon="back">All profiles</a>
   <div id="details"></div>
   <section class="card">
-    <h2 data-icon="calendar"><span id="formTitle">Add day’s return</span></h2>
+    <h2 data-icon="calendar"><span id="formTitle">Add return or withdrawal</span></h2>
     <form id="form">
       <label>Date <input id="date" type="date" required></label>
-      <label>Profit / loss (₹, minus for loss) <input id="amount" type="number" step="0.01" required></label>
+      <label>Profit / loss (₹, minus for loss) <input id="amount" type="number" step="0.01"></label>
+      <label>Withdrawn from Groww (₹) <input id="withdrawn" type="number" min="0" step="0.01"></label>
       <label>Note <input id="note" type="text" maxlength="200"></label>
       <button class="primary" data-icon="check">Save</button>
       <button type="button" id="cancel" data-icon="close" hidden>Cancel</button>
@@ -99,6 +102,6 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
