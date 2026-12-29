@@ -8,7 +8,7 @@
 <meta name="description" content="Track daily returns and the profit split for each profile.">
 <title>Profit Split Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet">
-<link href="style.css?v=8" rel="stylesheet">
+<link href="style.css?v=9" rel="stylesheet">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -16,6 +16,7 @@
   <div class="row" id="account" hidden><label id="viewing" hidden>Account <select id="view"></select></label><span id="sync" role="status"></span><button id="signOut" data-icon="logout"><span class="text">Sign out</span></button></div>
 </div></header>
 <main class="container">
+<p id="loading" role="status" data-icon="loader">Loading…</p>
 <section class="card login" id="login" hidden>
   <h2 data-icon="user">Sign in</h2>
   <form id="loginForm">
@@ -43,7 +44,7 @@
   </section>
 </div>
 
-<div id="home">
+<div id="home" hidden>
   <h2 class="top" data-icon="pie">Family dashboard</h2>
   <div class="sums">
     <div><p data-icon="wallet">Total with us</p><p class="figure" id="combined"></p></div>
@@ -121,6 +122,6 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

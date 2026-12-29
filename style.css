@@ -99,6 +99,7 @@ dialog[open]::backdrop { animation: appear var(--dur-short) var(--ease-out); }
 #report { margin-top: var(--space-lg); }
 #openNew { margin-top: var(--space-md); }
 #codeWhat { margin-bottom: var(--space-md); }
+#loading { max-width: none; justify-content: center; margin-top: var(--space-2xl); animation: appear var(--dur-short) var(--ease-out) 250ms backwards; }
 .seen { font-size: var(--text-sm); }
 .sums { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-md) var(--space-2xl); }
 .sums > div { min-width: 0; }

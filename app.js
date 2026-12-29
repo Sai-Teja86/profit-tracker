@@ -263,7 +263,7 @@ function openInvestment() {
 
 function render() {
   if (!userId) return showLogin();
-  $('login').hidden = true;
+  $('login').hidden = $('loading').hidden = true;
   $('account').hidden = false;
   const p = current(), family = location.hash === '#family';
   $('home').hidden = !!p || family;
@@ -479,6 +479,7 @@ const fetchRow = () => db.from('tracker_data').select('data, version').eq('user_
 
 function showLogin() {
   closeDialogs();
+  $('loading').hidden = true;
   $('login').hidden = false;
   ['account', 'tabs', 'home', 'profile', 'family'].forEach(id => $(id).hidden = true);
 }
@@ -632,7 +633,7 @@ async function start(user) {
   }
   const hash = location.hash;
   await switchTo(pick);
-  if (userId && hash === '#family') location.hash = hash;
+  if (userId && (hash === '#family' || data.people.some(p => '#' + p.id === hash))) location.hash = hash; // a reload stays on its page
 }
 
 function leave() {
@@ -767,10 +768,13 @@ if (db) fetch(`${API}/auth/v1/settings`, { headers: { apikey: API_KEY } })
 // A refused Google sign-in comes back with the reason in the address.
 const refused = new URLSearchParams(location.search).get('error_description');
 
-showLogin();
 if (refused) $('loginMsg').textContent = 'Google sign-in was refused. Ask the account owner to add your email under Family.';
 if (db) db.auth.onAuthStateChange((event, session) => {
   // Deferred: calling Supabase inside this callback can deadlock.
-  setTimeout(() => session ? start(session.user) : userId && leave(), 0);
+  // The loader stays up until the first event says whether someone is signed in.
+  setTimeout(() => session ? start(session.user) : userId ? leave() : showLogin(), 0);
 });
-else $('loginMsg').textContent = 'Could not load the sign-in library. Check your connection.';
+else {
+  showLogin();
+  $('loginMsg').textContent = 'Could not load the sign-in library. Check your connection.';
+}
