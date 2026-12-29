@@ -66,3 +66,21 @@ dialog { border: 0; width: min(92vw, 420px); }
 dialog::backdrop { background: color-mix(in oklab, var(--color-card-ink) 60%, transparent); }
 dialog form { display: grid; }
 .members li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-block: var(--space-xs); border-bottom: var(--rule-hair) solid var(--color-rule); overflow-wrap: anywhere; }
+/* phones: 16px fields stop iOS zooming on focus */
+input, select { font-size: var(--text-md); }
+@media (max-width: 40rem) {
+  body { font-size: var(--text-sm); }
+  h1 { font-size: var(--text-lg); }
+  .bar { padding-block: var(--space-xs); }
+  main { padding-block: var(--space-md) var(--space-xl); }
+  section { margin-top: var(--space-lg); }
+  .card, .tile { padding: var(--space-md); }
+  .tile { gap: var(--space-2xs); }
+  .tiles { gap: var(--space-xs); }
+  #details .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #details .tiles > .tile:first-child { grid-column: 1 / -1; }
+  .tile b { font-size: var(--text-md); }
+  #details .tile { padding-inline: var(--space-sm); }
+  .figure { font-size: var(--text-3xl); }
+  button, .back { padding-inline: var(--space-md); }
+}
