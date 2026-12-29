@@ -7,12 +7,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Track daily returns and the profit split for each profile.">
 <title>Profit Split Tracker</title>
-<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet">
-<link href="style.css?v=9" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&family=Noto+Sans+Telugu:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="style.css?v=10" rel="stylesheet">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body>
 <header class="bar"><div class="container"><h1 data-icon="pie">Profit Split Tracker</h1>
+  <div class="lang" id="lang" role="group"><button type="button" data-lang="en" lang="en" title="English">EN</button><button type="button" data-lang="te" lang="te" title="తెలుగు">TL</button></div>
   <div class="row" id="account" hidden><label id="viewing" hidden>Account <select id="view"></select></label><span id="sync" role="status"></span><button id="signOut" data-icon="logout"><span class="text">Sign out</span></button></div>
 </div></header>
 <main class="container">
@@ -25,6 +26,7 @@
     <button class="primary" data-icon="login">Sign in</button>
   </form>
   <button type="button" id="google" data-icon="google" hidden>Sign in with Google</button>
+  <button type="button" id="googleOther" hidden>Use another Google account</button>
   <p id="loginMsg" role="alert"></p>
   <p><a href="privacy.html">Privacy policy</a></p>
 </section>
@@ -122,6 +124,7 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script src="app.js?v=11"></script>
+<script src="lang.js?v=1"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

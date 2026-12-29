@@ -3,7 +3,7 @@
  * axes: mid/geometric-sans/warm · posture: drenched · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, one tile recipe and one card recipe only */
 /* Hallmark · reworded "← All profiles" to "All profiles" · 63 names the arrow */
-@import url("./tokens.css");
+@import url("./tokens.css?v=2");
 @import url("./base.css");
 
 .bar { padding-block: var(--space-md); border-bottom: var(--rule-bar) solid var(--color-rule); }
@@ -100,6 +100,13 @@ dialog[open]::backdrop { animation: appear var(--dur-short) var(--ease-out); }
 #openNew { margin-top: var(--space-md); }
 #codeWhat { margin-bottom: var(--space-md); }
 #loading { max-width: none; justify-content: center; margin-top: var(--space-2xl); animation: appear var(--dur-short) var(--ease-out) 250ms backwards; }
+.lang { display: flex; margin-left: auto; border: var(--rule-bar) solid currentColor; border-radius: var(--radius-control); overflow: hidden; }
+.lang button { min-width: 44px; min-height: 40px; padding: 0 var(--space-xs); border: 0; border-radius: 0; font-size: var(--text-sm); }
+.lang button[aria-pressed=true] { background: var(--color-accent); color: var(--color-accent-ink); }
+.lang button:focus-visible { outline-offset: -4px; }
+#googleOther { width: 100%; white-space: nowrap; margin-top: var(--space-xs); border-color: transparent; text-decoration: underline; }
+/* Telugu letters need more height and no tightening */
+:lang(te) :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.4; }
 .seen { font-size: var(--text-sm); }
 .sums { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-md) var(--space-2xl); }
 .sums > div { min-width: 0; }
@@ -109,7 +116,7 @@ dialog[open]::backdrop { animation: appear var(--dur-short) var(--ease-out); }
 input, select { font-size: var(--text-md); }
 @media (max-width: 40rem) {
   body { font-size: var(--text-sm); }
-  h1 { font-size: var(--text-lg); }
+  h1 { font-size: var(--text-md); }
   .bar { padding-block: var(--space-xs); }
   main { padding-block: var(--space-md) var(--space-xl); }
   section { margin-top: var(--space-lg); }
@@ -123,7 +130,10 @@ input, select { font-size: var(--text-md); }
   .figure { font-size: var(--text-3xl); }
   .held { font-size: var(--text-2xl); }
   button, .back { padding-inline: var(--space-md); }
-  #signOut .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #signOut { padding-inline: var(--space-sm); }
+  .bar .container, #account { gap: var(--space-xs); }
+  .lang button { min-width: 36px; }
+  #signOut .text, #sync .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tile button.add { margin-left: 0; padding-inline: var(--space-xs); }
   #details .label, #report .label, .tile button.add { gap: var(--space-2xs); }
 }

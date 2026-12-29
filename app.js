@@ -8,6 +8,8 @@ const DIRTY = KEY + '.unsent';
 const OWNER = KEY + '.owner';
 const VIEW = KEY + '.view';
 const SEEN = KEY + '.seen';
+const LANG = KEY + '.lang'; // language and Google account stay after sign-out
+const GOOGLE_ID = KEY + '.google';
 const IDLE = 30 * 60 * 1000; // sign out after this long without activity
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 const blank = (name, capital = 0, startDate = '') =>
@@ -35,6 +37,10 @@ let editing = null; // id of the entry being edited
 const current = () => data.people.find(p => p.id === location.hash.slice(1));
 
 const $ = id => document.getElementById(id);
+let lang = localStorage.getItem(LANG) === 'te' ? 'te' : 'en';
+const locale = () => lang === 'te' ? 'te-IN' : 'en-IN';
+// Text in the chosen language; anything without a translation stays in English.
+const t = (text, parts = {}) => ((lang === 'te' && TE[text]) || text).replace(/\{(\w+)\}/g, (all, k) => k in parts ? parts[k] : all);
 const money = paise => (paise / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 const today = () => {
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -97,6 +103,22 @@ function iconButton(name, label) {
 }
 document.querySelectorAll('[data-icon]').forEach(n => n.prepend(icon(n.dataset.icon)));
 
+// Text written in index.html: remember the English once, then swap it in place.
+const fixedText = [];
+for (let n, walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); (n = walk.nextNode());) {
+  const text = n.nodeValue.trim();
+  if (text in TE) fixedText.push([n, text]);
+}
+function showLanguage() {
+  document.documentElement.lang = lang;
+  fixedText.forEach(([n, text]) => n.nodeValue = n.nodeValue.replace(n.nodeValue.trim(), () => t(text)));
+  $('lang').setAttribute('aria-label', t('Language'));
+  $('signOut').title = t('Sign out');
+  $('code').title = t('Code from the mail');
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+}
+showLanguage();
+
 const signClass = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 
 // Groww holds everything put in plus all profit, less what was taken out.
@@ -122,7 +144,7 @@ function save() {
 }
 
 function field(labelText, type, value, onChange) {
-  const label = el('label', labelText), input = el('input');
+  const label = el('label', t(labelText)), input = el('input');
   input.type = type;
   if (type === 'checkbox') input.checked = value; else input.value = value;
   if (type === 'number') { input.min = 0; input.step = 'any'; }
@@ -133,9 +155,9 @@ function field(labelText, type, value, onChange) {
 // Entered once, then shown as text. The pencil is only for fixing a typo.
 function once(name, isSet, shown, input) {
   if (!isSet) return input();
-  const box = el('div', undefined, 'fixed'), edit = iconButton('edit', `Change ${name.toLowerCase()}`);
+  const box = el('div', undefined, 'fixed'), edit = iconButton('edit', t('Change {what}', { what: t(name).toLowerCase() }));
   edit.onclick = () => box.replaceWith(input());
-  box.append(el('span', `${name}: ${shown}`), edit);
+  box.append(el('span', `${t(name)}: ${shown}`), edit);
   return box;
 }
 function figure(key, value, cls = '') {
@@ -153,11 +175,11 @@ function tiles(key, rows, onAdd) {
   const box = el('div', undefined, 'tiles');
   rows.forEach(([k, v, pic, signed]) => {
     const tile = el('div', undefined, 'tile'), label = el('span', undefined, 'label');
-    label.append(icon(pic), k);
+    label.append(icon(pic), t(k));
     if (onAdd && k === 'Invested') {
-      const add = el('button', 'Add', 'add');
+      const add = el('button', t('Add'), 'add');
       add.prepend(icon('plus'));
-      add.setAttribute('aria-label', 'Add investment');
+      add.setAttribute('aria-label', t('Add investment'));
       add.onclick = onAdd;
       label.append(add);
     }
@@ -186,13 +208,13 @@ function monthTable() {
       add(e.date, 'withdrawn', e.withdrawn || 0);
     });
   });
-  if (!months.size) return el('p', 'Nothing recorded yet.');
+  if (!months.size) return el('p', t('Nothing recorded yet.'));
   const table = el('table'), head = el('tr');
-  ['Month', 'Invested', 'Profit / loss', 'Our share', 'Broker', 'Withdrawn'].forEach(h => head.append(el('th', h)));
+  ['Month', 'Invested', 'Profit / loss', 'Our share', 'Broker', 'Withdrawn'].forEach(h => head.append(el('th', t(h))));
   table.append(head);
   [...months.keys()].sort().reverse().forEach(key => {
     const m = months.get(key), tr = el('tr'), [y, n] = key.split('-');
-    tr.append(el('td', key ? new Date(y, n - 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' }) : 'No start date'),
+    tr.append(el('td', key ? new Date(y, n - 1).toLocaleString(locale(), { month: 'short', year: 'numeric' }) : t('No start date')),
       el('td', money(m.invested)), el('td', money(m.gross), signClass(m.gross)), el('td', money(m.mine), signClass(m.mine)),
       el('td', money(m.broker)), el('td', money(m.withdrawn)));
     table.append(tr);
@@ -207,7 +229,7 @@ function confirmCode(what) {
   if (codeAsked) return codeAsked.promise;
   const ask = codeAsked = {};
   ask.promise = new Promise(done => ask.done = done);
-  $('codeWhat').textContent = `${what} A code is being sent to ${myEmail}.`;
+  $('codeWhat').textContent = t('{what} A code is being sent to {email}.', { what, email: myEmail });
   $('code').value = '';
   $('codeDialog').showModal();
   sendCode();
@@ -221,27 +243,27 @@ function answerCode(ok) {
 }
 async function sendCode() {
   $('codeAgain').disabled = true;
-  $('codeMsg').textContent = 'Sending…';
+  $('codeMsg').textContent = t('Sending…');
   try {
     const { error } = await db.auth.signInWithOtp({ email: myEmail, options: { shouldCreateUser: false } });
-    $('codeMsg').textContent = !error ? 'Code sent. Check your mail, including spam.'
+    $('codeMsg').textContent = t(!error ? 'Code sent. Check your mail, including spam.'
       : error.code === 'over_email_send_rate_limit' ? 'A code was sent moments ago. Use that one, or wait before sending again.'
       : error.code === 'email_address_not_authorized' ? 'Mail is not set up for this address yet. Ask the person who runs this tracker.'
-      : 'The code could not be sent. Try again.';
-  } catch { $('codeMsg').textContent = 'The code could not be sent. Check your connection.'; }
+      : 'The code could not be sent. Try again.');
+  } catch { $('codeMsg').textContent = t('The code could not be sent. Check your connection.'); }
   $('codeAgain').disabled = false;
 }
 $('codeForm').onsubmit = async ev => {
   ev.preventDefault();
   const ask = codeAsked;
   $('codeOk').disabled = true;
-  $('codeMsg').textContent = 'Checking…';
+  $('codeMsg').textContent = t('Checking…');
   let error;
   try { ({ error } = await db.auth.verifyOtp({ email: myEmail, token: $('code').value.trim(), type: 'email' })); }
   catch { error = true; }
   $('codeOk').disabled = false;
   if (ask !== codeAsked) return; // cancelled while checking
-  if (error) return $('codeMsg').textContent = 'That code is wrong or has expired.';
+  if (error) return $('codeMsg').textContent = t('That code is wrong or has expired.');
   answerCode(true);
 };
 $('codeAgain').onclick = sendCode;
@@ -285,24 +307,24 @@ function renderHome() {
     link.href = '#' + p.id;
     title.append(link);
     const label = el('span', undefined, 'label');
-    label.append(icon('wallet'), 'Total with me');
+    label.append(icon('wallet'), t('Total with me'));
     const held = el('span', undefined, 'label');
-    held.append(icon('bank'), 'Amount in Groww');
+    held.append(icon('bank'), t('Amount in Groww'));
     const del = el('button', undefined, 'icon');
-    del.title = 'Delete profile';
-    del.setAttribute('aria-label', `Delete profile ${p.name}`);
+    del.title = t('Delete profile');
+    del.setAttribute('aria-label', t('Delete profile {name}', { name: p.name }));
     del.append(icon('trash'));
     del.onclick = async () => {
-      if (!confirm(`Delete profile "${p.name}" and its ${p.entries.length} entries? This cannot be undone.`)) return;
+      if (!confirm(t('Delete profile "{name}" and its {n} entries? This cannot be undone.', { name: p.name, n: p.entries.length }))) return;
       const from = account;
-      if (!await confirmCode(`Deleting profile "${p.name}".`) || account !== from) return;
+      if (!await confirmCode(t('Deleting profile "{name}".', { name: p.name })) || account !== from) return;
       data.people = data.people.filter(o => o.id !== p.id); // by id: the data may have been reloaded meanwhile
       save();
     };
     card.append(title, label, el('b', money(withMe(s))), held, el('b', money(inGroww(s))), del);
     $('cards').append(card);
   });
-  if (!data.people.length) $('cards').append(el('p', 'No profiles yet. Press New profile to add one.', 'empty'));
+  if (!data.people.length) $('cards').append(el('p', t('No profiles yet. Press New profile to add one.'), 'empty'));
   $('combined').textContent = money(withMe(all));
   $('combinedGroww').textContent = money(inGroww(all));
   $('report').replaceChildren(tiles('all', rowsFor(all, 'Total with us', 'Our share').slice(2)));
@@ -327,14 +349,14 @@ function renderProfile(p) {
 
   const table = el('table'), head = el('tr');
   ['Date', 'Investment', 'Profit / loss', 'My share', 'Broker', 'Withdrawn', 'Total with me', 'In Groww', 'Note', '']
-    .forEach(h => head.append(el('th', h)));
+    .forEach(h => head.append(el('th', t(h))));
   table.append(head);
   let running = Math.round(p.capital * 100), held = running;
   const all = [...p.investments.map(v => ({ ...v, added: true })), ...p.entries];
   // same day: the investment counts before that day's return
   all.sort((a, b) => a.date.localeCompare(b.date) || Boolean(b.added) - Boolean(a.added));
   const rows = all.map(e => {
-    const tr = el('tr'), td = el('td'), del = iconButton('trash', `Delete ${e.date}`);
+    const tr = el('tr'), td = el('td'), del = iconButton('trash', t('Delete {date}', { date: e.date }));
     if (e.id === fresh) tr.className = 'fresh';
     tr.append(el('td', e.date));
     if (e.added) {
@@ -348,13 +370,13 @@ function renderProfile(p) {
       tr.append(el('td'), el('td', money(e.paise), signClass(e.paise)),
         el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)),
         el('td', e.withdrawn ? money(e.withdrawn) : ''));
-      const edit = iconButton('edit', `Edit ${e.date}`);
+      const edit = iconButton('edit', t('Edit {date}', { date: e.date }));
       edit.onclick = () => startEdit(e);
       td.append(edit);
     }
     tr.append(el('td', money(running)), el('td', money(held), held < 0 ? 'neg' : ''), el('td', e.note || '', 'note'));
     del.onclick = () => {
-      if (!confirm(`Delete ${e.date} ${e.added ? 'investment' : 'entry'} for ${p.name}?`)) return;
+      if (!confirm(t(e.added ? 'Delete the {date} investment for {name}?' : 'Delete the {date} entry for {name}?', { date: e.date, name: p.name }))) return;
       if (e.added) p.investments = p.investments.filter(o => o.id !== e.id);
       else p.entries = p.entries.filter(o => o.id !== e.id);
       stopEdit();
@@ -376,7 +398,7 @@ function startEdit(e) {
   $('amount').value = e.paise || !e.withdrawn ? e.paise / 100 : '';
   $('withdrawn').value = e.withdrawn ? e.withdrawn / 100 : '';
   $('note').value = e.note || '';
-  $('formTitle').textContent = 'Edit entry';
+  $('formTitle').textContent = t('Edit entry');
   $('cancel').hidden = false;
   $('form').scrollIntoView();
 }
@@ -385,7 +407,7 @@ function stopEdit() {
   $('amount').value = $('withdrawn').value = $('note').value = '';
   $('amount').setCustomValidity('');
   $('date').value = today();
-  $('formTitle').textContent = 'Add return or withdrawal';
+  $('formTitle').textContent = t('Add return or withdrawal');
   $('cancel').hidden = true;
 }
 
@@ -393,7 +415,7 @@ $('amount').oninput = $('withdrawn').oninput = () => $('amount').setCustomValidi
 $('form').onsubmit = ev => {
   ev.preventDefault();
   if (!$('amount').value && !$('withdrawn').value) {
-    $('amount').setCustomValidity('Enter a profit / loss, a withdrawal, or both.');
+    $('amount').setCustomValidity(t('Enter a profit / loss, a withdrawal, or both.'));
     return $('amount').reportValidity();
   }
   const p = current();
@@ -452,13 +474,13 @@ $('import').onchange = async ev => {
     const next = JSON.parse(await file.text());
     if (!valid(next)) throw new Error();
     const from = account;
-    if (confirm('Replace all current data with this backup?') && await confirmCode('Replacing all data with a backup.') && account === from) {
+    if (confirm(t('Replace all current data with this backup?')) && await confirmCode(t('Replacing all data with a backup.')) && account === from) {
       data = upgrade(next);
       stopEdit();
       save();
     }
   } catch {
-    alert('Not a valid backup file.');
+    alert(t('Not a valid backup file.'));
   }
   ev.target.value = '';
 };
@@ -473,7 +495,12 @@ let version = null, unsaved = false, shares = [];
 let logins = null; // member email -> last login; null when it could not be loaded
 let queue = Promise.resolve();
 const mine = () => account === userId;
-const status = text => $('sync').replaceChildren(...text ? [icon(text === 'Saved' ? 'check' : text === 'Saving…' ? 'loader' : 'alert'), text] : []);
+let statusText = '';
+const status = text => {
+  statusText = text;
+  $('sync').title = t(text);
+  $('sync').replaceChildren(...text ? [icon(text === 'Saved' ? 'check' : text === 'Saving…' ? 'loader' : 'alert'), el('span', t(text), text === 'Not saved to cloud' ? '' : 'text')] : []);
+};
 const blankData = () => upgrade({ people: [blank('Me'), blank('Father')] });
 const fetchRow = () => db.from('tracker_data').select('data, version').eq('user_id', account).maybeSingle();
 
@@ -481,6 +508,7 @@ function showLogin() {
   closeDialogs();
   $('loading').hidden = true;
   $('login').hidden = false;
+  showGoogle();
   ['account', 'tabs', 'home', 'profile', 'family'].forEach(id => $(id).hidden = true);
 }
 
@@ -497,7 +525,7 @@ function push() {
     if (account !== target) return;
     if (error?.message === 'code_required') { // this save drops a profile that is in the cloud
       status('Not saved to cloud');
-      confirmCode('This save removes a profile that is in the cloud.').then(ok => { if (ok && account === target) push(); });
+      confirmCode(t('This save removes a profile that is in the cloud.')).then(ok => { if (ok && account === target) push(); });
       return;
     }
     if (error && error.code !== '23505') return status('Not saved to cloud');
@@ -530,9 +558,9 @@ async function conflict() {
   if (row) {
     apply(row);
     render();
-    alert('This account was changed somewhere else. The latest data is loaded, so please redo your last change.');
+    alert(t('This account was changed somewhere else. The latest data is loaded, so please redo your last change.'));
   } else if (!mine()) { // inside the queue, so do not wait for it
-    alert('You no longer have access to that account.');
+    alert(t('You no longer have access to that account.'));
     setTimeout(() => switchTo(userId), 0);
   }
 }
@@ -554,7 +582,7 @@ async function pull(askFirst = false) {
     if (!mine()) return false;
     version = null;
     if (localStorage.getItem(KEY)) await push(); // upload only what was really saved here
-  } else if (askFirst && confirm('This browser has its own saved data. Press OK to upload it and replace the cloud copy, or Cancel to keep the cloud copy.')) {
+  } else if (askFirst && confirm(t('This browser has its own saved data. Press OK to upload it and replace the cloud copy, or Cancel to keep the cloud copy.'))) {
     version = row.version;
     localStorage.setItem(DIRTY, '1');
     await push();
@@ -571,7 +599,7 @@ async function openAccount(id) {
   const owned = localStorage.getItem(OWNER) === userId;
   data = local || blankData();
   if (local && owned && localStorage.getItem(DIRTY) &&
-      confirm('This browser has changes that are not in the cloud. Press OK to upload them, or Cancel to keep the cloud copy.')) {
+      confirm(t('This browser has changes that are not in the cloud. Press OK to upload them, or Cancel to keep the cloud copy.'))) {
     const { data: row, error } = await fetchRow();
     if (error) return false;
     version = row ? row.version : null;
@@ -590,7 +618,7 @@ async function loadShares() {
   shares = list;
   const others = shares.filter(f => f.owner_id !== userId);
   $('viewing').hidden = !others.length;
-  $('view').replaceChildren(new Option('My account', userId), ...others.map(f => new Option(f.owner_email, f.owner_id)));
+  $('view').replaceChildren(new Option(t('My account'), userId), ...others.map(f => new Option(f.owner_email, f.owner_id)));
   $('view').value = others.some(f => f.owner_id === account) ? account : userId;
   return true;
 }
@@ -598,7 +626,7 @@ async function loadShares() {
 function loadFailed() {
   userId = account = null;
   showLogin();
-  $('loginMsg').textContent = 'Signed in, but your data could not be loaded. Reload to try again.';
+  $('loginMsg').textContent = t('Signed in, but your data could not be loaded. Reload to try again.');
 }
 
 async function switchTo(id) {
@@ -618,6 +646,8 @@ async function start(user) {
   if (owner && owner !== user.id) [KEY, DIRTY, OWNER, VIEW].forEach(k => localStorage.removeItem(k));
   userId = user.id;
   myEmail = user.email.toLowerCase();
+  const google = user.identities?.find(i => i.provider === 'google');
+  if (google) localStorage.setItem(GOOGLE_ID, google.id);
   canInvite = user.app_metadata?.provider === 'email'; // the database enforces this too
   account = userId;
   if (!await loadShares()) return loadFailed();
@@ -655,9 +685,9 @@ function inviteLink(email) {
 }
 
 function lastLogin(email) {
-  if (!logins) return 'Last login not available';
+  if (!logins) return t('Last login not available');
   const at = logins.get(email);
-  return at ? `Last login: ${new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'No login since you added them';
+  return at ? t('Last login: {when}', { when: new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) }) : t('No login since you added them');
 }
 
 function renderFamily() {
@@ -665,17 +695,17 @@ function renderFamily() {
   $('noInvite').hidden = canInvite;
   const list = shares.filter(f => f.owner_id === userId);
   $('members').replaceChildren(...list.map(f => {
-    const item = el('li'), del = el('button', 'Remove');
+    const item = el('li'), del = el('button', t('Remove'));
     del.prepend(icon('trash'));
     del.onclick = async () => {
-      if (!confirm(`Remove ${f.member_email}? They will lose access to your account.`)) return;
-      if (!await confirmCode(`Removing ${f.member_email}.`)) return;
+      if (!confirm(t('Remove {email}? They will lose access to your account.', { email: f.member_email }))) return;
+      if (!await confirmCode(t('Removing {email}.', { email: f.member_email }))) return;
       const { data: gone, error } = await db.from('family_members').delete().eq('owner_id', userId).eq('member_email', f.member_email).select('member_email');
-      $('familyMsg').textContent = error || !gone.length ? 'Could not remove. Try again.' : '';
+      $('familyMsg').textContent = error || !gone.length ? t('Could not remove. Try again.') : '';
       await loadShares();
       render();
     };
-    const actions = el('span', undefined, 'row'), invite = el('a', 'Send invite', 'back');
+    const actions = el('span', undefined, 'row'), invite = el('a', t('Send invite'), 'back');
     invite.prepend(icon('mail'));
     invite.href = inviteLink(f.member_email);
     if (!logins?.has(f.member_email)) actions.append(invite); // already in: nothing to invite
@@ -686,27 +716,27 @@ function renderFamily() {
     item.append(who, actions);
     return item;
   }));
-  if (!list.length) $('members').append(el('li', 'No family members yet.'));
+  if (!list.length) $('members').append(el('li', t('No family members yet.')));
 }
 
 $('addMember').onsubmit = async ev => {
   ev.preventDefault();
   const email = $('memberEmail').value.trim().toLowerCase();
   const say = text => $('familyMsg').textContent = text;
-  if (email === myEmail) return say('That is your own email.');
+  if (email === myEmail) return say(t('That is your own email.'));
   // your account needs a saved copy before anyone else can open it
   if (mine() && version === null) await push();
   const { error } = await db.from('family_members').insert({ owner_id: userId, owner_email: myEmail, member_email: email });
-  if (error) return say(error.code === '23505' ? 'Already added.' : 'Could not add. Try again.');
+  if (error) return say(error.code === '23505' ? t('Already added.') : t('Could not add. Try again.'));
   ev.target.reset();
-  say(`Added ${email}. Press Send in your mail app.`);
+  say(t('Added {email}. Press Send in your mail app.', { email }));
   await loadShares();
   render();
   location.href = inviteLink(email);
 };
 
 // Leaving a shared account with unsaved changes would drop them.
-const canLeave = () => !unsaved || confirm('Some changes are not saved to the cloud and will be lost. Continue?');
+const canLeave = () => !unsaved || confirm(t('Some changes are not saved to the cloud and will be lost. Continue?'));
 $('view').onchange = async () => {
   await queue;
   if (!mine() && !canLeave()) return $('view').value = account;
@@ -715,15 +745,15 @@ $('view').onchange = async () => {
 
 $('loginForm').onsubmit = async ev => {
   ev.preventDefault();
-  $('loginMsg').textContent = 'Signing in…';
+  $('loginMsg').textContent = t('Signing in…');
   localStorage.removeItem(SEEN);
   const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
-  $('loginMsg').textContent = error ? error.message : '';
+  $('loginMsg').textContent = error ? t(error.message) : '';
   if (!error) $('password').value = '';
 };
 $('signOut').onclick = async () => {
   await queue;
-  if ((unsaved || localStorage.getItem(DIRTY)) && !confirm('Some changes are not saved to the cloud and will be lost. Sign out anyway?')) return;
+  if ((unsaved || localStorage.getItem(DIRTY)) && !confirm(t('Some changes are not saved to the cloud and will be lost. Sign out anyway?'))) return;
   [KEY, DIRTY, OWNER, VIEW, SEEN].forEach(k => localStorage.removeItem(k));
   await db.auth.signOut({ scope: 'local' });
   leave();
@@ -734,7 +764,7 @@ document.addEventListener('visibilitychange', async () => {
   await queue;
   await loadShares();
   if (!mine() && !shares.some(f => f.owner_id === account)) {
-    alert('You no longer have access to that account.');
+    alert(t('You no longer have access to that account.'));
     return switchTo(userId);
   }
   if (unsaved || (mine() && localStorage.getItem(DIRTY))) push();
@@ -749,7 +779,7 @@ async function idleOut() {
   localStorage.removeItem(SEEN);
   leave();
   await db.auth.signOut({ scope: 'local' });
-  $('loginMsg').textContent = 'Signed out after 30 minutes without activity.';
+  $('loginMsg').textContent = t('Signed out after 30 minutes without activity.');
 }
 ['pointerdown', 'keydown', 'scroll'].forEach(type => addEventListener(type, () => {
   if (!userId) return;
@@ -757,18 +787,40 @@ async function idleOut() {
 }, { capture: true, passive: true }));
 setInterval(() => { if (userId && idleTooLong()) idleOut(); }, 30000);
 
-$('google').onclick = async () => {
+// The Google account last used in this browser is reused without asking. A new browser asks.
+let googleOn = false;
+function showGoogle() {
+  $('google').hidden = !googleOn;
+  $('googleOther').hidden = !googleOn || !localStorage.getItem(GOOGLE_ID);
+}
+async function googleSignIn(known) {
   localStorage.removeItem(SEEN);
-  const { error } = await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
+  const { error } = await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: known ? { login_hint: known } : { prompt: 'select_account' } } });
   if (error) $('loginMsg').textContent = error.message;
-};
+}
+$('google').onclick = () => googleSignIn(localStorage.getItem(GOOGLE_ID));
+$('googleOther').onclick = () => googleSignIn(null);
 // The button appears only once Google is switched on in Supabase.
 if (db) fetch(`${API}/auth/v1/settings`, { headers: { apikey: API_KEY } })
-  .then(r => r.json()).then(s => $('google').hidden = !s.external?.google).catch(() => {});
+  .then(r => r.json()).then(s => { googleOn = Boolean(s.external?.google); showGoogle(); }).catch(() => {});
+$('lang').onclick = ev => {
+  const pick = ev.target.dataset.lang;
+  if (!pick || pick === lang) return;
+  lang = pick;
+  localStorage.setItem(LANG, lang);
+  showLanguage();
+  status(statusText);
+  ['loginMsg', 'familyMsg'].forEach(id => $(id).textContent = ''); // old messages are in the other language
+  $('formTitle').textContent = t(editing ? 'Edit entry' : 'Add return or withdrawal');
+  if (!userId) return;
+  if ($('view').options.length) $('view').options[0].textContent = t('My account');
+  render();
+};
+
 // A refused Google sign-in comes back with the reason in the address.
 const refused = new URLSearchParams(location.search).get('error_description');
 
-if (refused) $('loginMsg').textContent = 'Google sign-in was refused. Ask the account owner to add your email under Family.';
+if (refused) $('loginMsg').textContent = t('Google sign-in was refused. Ask the account owner to add your email under Family.');
 if (db) db.auth.onAuthStateChange((event, session) => {
   // Deferred: calling Supabase inside this callback can deadlock.
   // The loader stays up until the first event says whether someone is signed in.
@@ -776,5 +828,5 @@ if (db) db.auth.onAuthStateChange((event, session) => {
 });
 else {
   showLogin();
-  $('loginMsg').textContent = 'Could not load the sign-in library. Check your connection.';
+  $('loginMsg').textContent = t('Could not load the sign-in library. Check your connection.');
 }
