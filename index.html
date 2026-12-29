@@ -332,39 +332,52 @@ function push() {
   return queue;
 }
 
-async function pull() {
-  const id = userId;
+function readLocal() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    return valid(saved) ? upgrade(saved) : null;
+  } catch { return null; }
+}
+
+// askFirst: this browser has data from before sign-in existed, so do not replace it silently.
+async function pull(askFirst = false) {
+  const id = userId, before = JSON.stringify(data);
   const { data: row, error } = await db.from('tracker_data').select('data').eq('user_id', id).maybeSingle();
-  if (userId !== id) return true;
-  if (error) return false;
-  if (row && valid(row.data)) {
+  if (userId !== id || JSON.stringify(data) !== before) return true; // edited while loading: keep the edit
+  if (error || (row && !valid(row.data))) return false;
+  if (!row) { // nothing in the cloud yet: upload only what was really saved here
+    if (localStorage.getItem(KEY)) await push();
+  } else if (askFirst && confirm('This browser has its own saved data. Press OK to upload it and replace the cloud copy, or Cancel to keep the cloud copy.')) {
+    localStorage.setItem(DIRTY, '1');
+    await push();
+  } else {
     data = upgrade(row.data);
     localStorage.setItem(KEY, JSON.stringify(data));
     localStorage.removeItem(DIRTY);
     status('Saved');
-  } else if (!row) await push(); // first sign-in uploads what this browser already has
-  else return false;
+  }
   return true;
 }
 
 async function start(id) {
   if (id === userId) return;
-  const owner = localStorage.getItem(OWNER);
+  let owner = localStorage.getItem(OWNER);
   if (owner && owner !== id) { // another account used this browser
-    localStorage.removeItem(KEY);
-    localStorage.removeItem(DIRTY);
-    data = upgrade({ people: [blank('Me'), blank('Father')] });
+    [KEY, DIRTY, OWNER].forEach(k => localStorage.removeItem(k));
+    owner = null;
   }
+  const local = readLocal();
+  data = local || upgrade({ people: [blank('Me'), blank('Father')] });
   userId = id;
-  localStorage.setItem(OWNER, id);
-  const unsent = localStorage.getItem(DIRTY) && owner === id;
-  if (unsent && confirm('This browser has changes that are not in the cloud. Upload them and replace the cloud copy?')) await push();
-  else if (!await pull()) {
+  const unsent = local && owner === id && localStorage.getItem(DIRTY);
+  if (unsent && confirm('This browser has changes that are not in the cloud. Press OK to upload them, or Cancel to keep the cloud copy.')) await push();
+  else if (!await pull(Boolean(local) && !owner)) {
     userId = null;
     showLogin();
     $('loginMsg').textContent = 'Signed in, but your data could not be loaded. Reload to try again.';
     return;
   }
+  localStorage.setItem(OWNER, id);
   render();
 }
 
