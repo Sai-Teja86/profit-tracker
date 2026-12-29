@@ -144,24 +144,65 @@ function figure(key, value, cls = '') {
   lastShown.set(key, value);
   return b;
 }
-function totals(p, s) {
+// The first two rows are the headline figures; the dashboard shows those larger, on their own.
+const rowsFor = (s, total, share) => [
+  [total, withMe(s), 'wallet'], ['Amount in Groww', inGroww(s), 'bank'], ['Invested', s.capital, 'coins'],
+  ['Total profit / loss', s.gross, s.gross < 0 ? 'down' : 'up', true], [share, s.mine, 'user', true],
+  ['Broker share', s.broker, 'briefcase', true], ['Withdrawn', s.withdrawn, 'withdraw']];
+function tiles(key, rows, onAdd) {
   const box = el('div', undefined, 'tiles');
-  [['Total with me', withMe(s), 'wallet'], ['Amount in Groww', inGroww(s), 'bank'], ['Invested', s.capital, 'coins'], ['Total profit / loss', s.gross, s.gross < 0 ? 'down' : 'up'], ['My share', s.mine, 'user'], ['Broker share', s.broker, 'briefcase'], ['Withdrawn', s.withdrawn, 'withdraw']]
-    .forEach(([k, v, pic]) => {
-      const tile = el('div', undefined, 'tile');
-      const label = el('span', undefined, 'label');
-      label.append(icon(pic), k);
-      if (k === 'Invested') {
-        const add = el('button', 'Add', 'add');
-        add.prepend(icon('plus'));
-        add.setAttribute('aria-label', 'Add investment');
-        add.onclick = openInvestment;
-        label.append(add);
-      }
-      tile.append(label, figure(p.id + k, v, ['Total profit / loss', 'My share', 'Broker share'].includes(k) || v < 0 ? signClass(v) : ''));
-      box.append(tile);
-    });
+  rows.forEach(([k, v, pic, signed]) => {
+    const tile = el('div', undefined, 'tile'), label = el('span', undefined, 'label');
+    label.append(icon(pic), k);
+    if (onAdd && k === 'Invested') {
+      const add = el('button', 'Add', 'add');
+      add.prepend(icon('plus'));
+      add.setAttribute('aria-label', 'Add investment');
+      add.onclick = onAdd;
+      label.append(add);
+    }
+    tile.append(label, figure(key + k, v, signed || v < 0 ? signClass(v) : ''));
+    box.append(tile);
+  });
   return box;
+}
+
+// Every profile's money by month, newest first.
+function monthTable() {
+  const months = new Map();
+  const add = (date, field, paise) => {
+    const key = date.slice(0, 7);
+    if (!months.has(key)) months.set(key, { invested: 0, gross: 0, mine: 0, broker: 0, withdrawn: 0 });
+    months.get(key)[field] += paise;
+  };
+  data.people.forEach(p => {
+    if (p.capital) add(p.startDate, 'invested', Math.round(p.capital * 100));
+    p.investments.forEach(v => add(v.date, 'invested', v.paise));
+    p.entries.forEach(e => {
+      const x = split(e.paise, p);
+      add(e.date, 'gross', e.paise);
+      add(e.date, 'mine', x.mine);
+      add(e.date, 'broker', x.broker);
+      add(e.date, 'withdrawn', e.withdrawn || 0);
+    });
+  });
+  if (!months.size) return el('p', 'Nothing recorded yet.');
+  const table = el('table'), head = el('tr');
+  ['Month', 'Invested', 'Profit / loss', 'Our share', 'Broker', 'Withdrawn'].forEach(h => head.append(el('th', h)));
+  table.append(head);
+  [...months.keys()].sort().reverse().forEach(key => {
+    const m = months.get(key), tr = el('tr'), [y, n] = key.split('-');
+    tr.append(el('td', key ? new Date(y, n - 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' }) : 'No start date'),
+      el('td', money(m.invested)), el('td', money(m.gross), signClass(m.gross)), el('td', money(m.mine), signClass(m.mine)),
+      el('td', money(m.broker)), el('td', money(m.withdrawn)));
+    table.append(tr);
+  });
+  return table;
+}
+
+function closeDialogs() {
+  $('invDialog').close();
+  $('newDialog').close();
 }
 
 function openInvestment() {
@@ -186,11 +227,10 @@ function render() {
 
 function renderHome() {
   $('cards').replaceChildren();
-  let combined = 0, groww = 0;
+  const all = { gross: 0, mine: 0, broker: 0, withdrawn: 0, capital: 0 };
   data.people.forEach(p => {
     const s = summary(p);
-    combined += withMe(s);
-    groww += inGroww(s);
+    for (const k in all) all[k] += s[k];
     const card = el('div', undefined, 'tile'), title = el('h3'), link = el('a', p.name);
     link.href = '#' + p.id;
     title.append(link);
@@ -210,9 +250,11 @@ function renderHome() {
     card.append(title, label, el('b', money(withMe(s))), held, el('b', money(inGroww(s))), del);
     $('cards').append(card);
   });
-  if (!data.people.length) $('cards').append(el('p', 'No profiles yet. Add one below.', 'empty'));
-  $('combined').textContent = money(combined);
-  $('combinedGroww').textContent = money(groww);
+  if (!data.people.length) $('cards').append(el('p', 'No profiles yet. Press New profile to add one.', 'empty'));
+  $('combined').textContent = money(withMe(all));
+  $('combinedGroww').textContent = money(inGroww(all));
+  $('report').replaceChildren(tiles('all', rowsFor(all, 'Total with us', 'Our share').slice(2)));
+  $('months').replaceChildren(monthTable());
 }
 
 function renderProfile(p) {
@@ -227,7 +269,7 @@ function renderProfile(p) {
     field('My share %', 'number', p.myPct, v => p.myPct = Math.min(100, Math.max(0, Number(v) || 0))),
     field('Broker shares losses', 'checkbox', p.shareLoss, v => p.shareLoss = v));
   const head1 = el('section'), sec = el('section');
-  head1.append(el('h2', p.name), totals(p, s));
+  head1.append(el('h2', p.name), tiles(p.id, rowsFor(s, 'Total with me', 'My share'), openInvestment));
   sec.append(fields);
   $('details').replaceChildren(head1, sec);
 
@@ -329,11 +371,16 @@ $('addProfile').onsubmit = ev => {
   const name = $('newName').value.trim();
   if (!name) return;
   data.people.push(blank(name, Number($('newCapital').value), $('newStart').value));
-  ev.target.reset();
-  $('newStart').value = today();
+  $('newDialog').close();
   save();
 };
-window.onhashchange = () => { stopEdit(); $('invDialog').close(); render(); };
+$('openNew').onclick = () => {
+  $('addProfile').reset();
+  $('newStart').value = today();
+  $('newDialog').showModal();
+};
+$('newCancel').onclick = () => $('newDialog').close();
+window.onhashchange = () => { stopEdit(); closeDialogs(); render(); };
 $('cancel').onclick = stopEdit;
 
 $('export').onclick = () => {
@@ -360,7 +407,7 @@ $('import').onchange = async ev => {
   ev.target.value = '';
 };
 
-$('date').value = $('newStart').value = $('invDate').value = today();
+$('date').value = $('invDate').value = today();
 
 // Cloud sync. The publishable key is meant to be public; row level security protects the data.
 const API = 'https://eistdoqsjkofaqgjcggg.supabase.co', API_KEY = 'sb_publishable_-3LFGuCROt3x2ICoL0rxaQ_NbSB-RJR';
@@ -374,7 +421,7 @@ const blankData = () => upgrade({ people: [blank('Me'), blank('Father')] });
 const fetchRow = () => db.from('tracker_data').select('data, version').eq('user_id', account).maybeSingle();
 
 function showLogin() {
-  $('invDialog').close();
+  closeDialogs();
   $('login').hidden = false;
   ['account', 'tabs', 'home', 'profile', 'family'].forEach(id => $(id).hidden = true);
 }

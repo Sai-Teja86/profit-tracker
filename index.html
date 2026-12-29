@@ -8,7 +8,7 @@
 <meta name="description" content="Track daily returns and the profit split for each profile.">
 <title>Profit Split Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet">
-<link href="style.css?v=5" rel="stylesheet">
+<link href="style.css?v=6" rel="stylesheet">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -27,7 +27,7 @@
   <p id="loginMsg" role="alert"></p>
   <p><a href="privacy.html">Privacy policy</a></p>
 </section>
-<nav class="row tabs" id="tabs" hidden><a class="back" id="tabHome" href="#" data-icon="grid">Profiles</a><a class="back" id="tabFamily" href="#family" data-icon="users">Family</a></nav>
+<nav class="row tabs" id="tabs" hidden><a class="back" id="tabHome" href="#" data-icon="pie">Dashboard</a><a class="back" id="tabFamily" href="#family" data-icon="users">Family</a></nav>
 
 <div id="family" hidden>
   <section class="card">
@@ -44,22 +44,20 @@
 </div>
 
 <div id="home">
+  <h2 class="top" data-icon="pie">Family dashboard</h2>
   <div class="sums">
-    <div><p data-icon="wallet">Combined total</p><p class="figure" id="combined"></p></div>
+    <div><p data-icon="wallet">Total with us</p><p class="figure" id="combined"></p></div>
     <div><p data-icon="bank">Amount in Groww</p><p class="figure held" id="combinedGroww"></p></div>
   </div>
+  <div id="report"></div>
   <section>
     <h2 data-icon="grid">Profiles</h2>
     <div class="tiles" id="cards"></div>
+    <button class="primary" id="openNew" data-icon="userPlus">New profile</button>
   </section>
   <section class="card">
-    <h2 data-icon="userPlus">New profile</h2>
-    <form id="addProfile">
-      <label>Name <input id="newName" type="text" maxlength="60" required></label>
-      <label>Start date <input id="newStart" type="date" required></label>
-      <label>Investment (₹) <input id="newCapital" type="number" min="0" step="0.01" required></label>
-      <button class="primary" data-icon="plus">Add profile</button>
-    </form>
+    <h2 data-icon="calendar">Monthly report</h2>
+    <div class="wrap" id="months"></div>
   </section>
   <section>
     <h2 data-icon="shield">Backup</h2>
@@ -99,9 +97,19 @@
     <button type="button" id="invCancel" data-icon="close">Cancel</button>
   </form>
 </dialog>
+<dialog class="card" id="newDialog" aria-labelledby="newTitle">
+  <h2 id="newTitle" data-icon="userPlus">New profile</h2>
+  <form id="addProfile">
+    <label>Name <input id="newName" type="text" maxlength="60" required></label>
+    <label>Start date <input id="newStart" type="date" required></label>
+    <label>Investment (₹) <input id="newCapital" type="number" min="0" step="0.01" required></label>
+    <button class="primary" data-icon="plus">Add profile</button>
+    <button type="button" id="newCancel" data-icon="close">Cancel</button>
+  </form>
+</dialog>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
