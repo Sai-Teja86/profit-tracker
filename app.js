@@ -380,7 +380,10 @@ $('openNew').onclick = () => {
   $('newDialog').showModal();
 };
 $('newCancel').onclick = () => $('newDialog').close();
-window.onhashchange = () => { stopEdit(); closeDialogs(); render(); };
+window.onhashchange = () => { stopEdit(); closeDialogs(); render();
+  // fresh login times each time the Family tab is opened
+  if (userId && location.hash === '#family') loadShares().then(ok => { if (ok && userId && location.hash === '#family') renderFamily(); });
+};
 $('cancel').onclick = stopEdit;
 
 $('export').onclick = () => {
@@ -414,6 +417,7 @@ const API = 'https://eistdoqsjkofaqgjcggg.supabase.co', API_KEY = 'sb_publishabl
 const db = window.supabase?.createClient(API, API_KEY, { auth: { flowType: 'pkce' } });
 let userId = null, myEmail = '', canInvite = false, account = null; // account: whose data is on screen
 let version = null, unsaved = false, shares = [];
+let logins = null; // member email -> last login; null when it could not be loaded
 let queue = Promise.resolve();
 const mine = () => account === userId;
 const status = text => $('sync').replaceChildren(...text ? [icon(text === 'Saved' ? 'check' : text === 'Saving…' ? 'loader' : 'alert'), text] : []);
@@ -519,8 +523,11 @@ async function openAccount(id) {
 }
 
 async function loadShares() {
-  const { data: list, error } = await db.from('family_members').select('owner_id, owner_email, member_email').order('member_email');
+  const [{ data: list, error }, seen] = await Promise.all([
+    db.from('family_members').select('owner_id, owner_email, member_email').order('member_email'),
+    db.rpc('family_logins')]);
   if (error) return false;
+  logins = seen.error ? null : new Map(seen.data.map(r => [r.member_email, r.last_login]));
   shares = list;
   const others = shares.filter(f => f.owner_id !== userId);
   $('viewing').hidden = !others.length;
@@ -575,6 +582,7 @@ function leave() {
   version = null;
   unsaved = false;
   shares = [];
+  logins = null;
   stopEdit();
   location.hash = '';
   data = blankData();
@@ -585,6 +593,12 @@ function leave() {
 function inviteLink(email) {
   const body = `Hi,\n\nI added you to my Profit Split Tracker.\n\nOpen ${location.origin + location.pathname} and click "Sign in with Google" using ${email}.`;
   return `mailto:${encodeURIComponent(email).replace('%40', '@')}?subject=${encodeURIComponent('Join my Profit Split Tracker')}&body=${encodeURIComponent(body)}`;
+}
+
+function lastLogin(email) {
+  if (!logins) return 'Last login not available';
+  const at = logins.get(email);
+  return at ? `Last login: ${new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'No login since you added them';
 }
 
 function renderFamily() {
@@ -605,7 +619,10 @@ function renderFamily() {
     invite.prepend(icon('mail'));
     invite.href = inviteLink(f.member_email);
     actions.append(invite, del);
-    item.append(el('span', f.member_email), actions);
+    const who = el('div'), seen = el('p', undefined, 'label seen');
+    seen.append(icon('history'), lastLogin(f.member_email));
+    who.append(el('b', f.member_email), seen);
+    item.append(who, actions);
     return item;
   }));
   if (!list.length) $('members').append(el('li', 'No family members yet.'));
