@@ -101,6 +101,8 @@ const signClass = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 
 // Groww holds everything put in plus all profit, less what was taken out.
 const inGroww = s => s.capital + s.gross - s.withdrawn;
+// Your part of that: withdrawals count against you, not the broker.
+const withMe = s => s.capital + s.mine - s.withdrawn;
 function summary(p) {
   return p.entries.reduce((s, e) => {
     const x = split(e.paise, p);
@@ -144,7 +146,7 @@ function figure(key, value, cls = '') {
 }
 function totals(p, s) {
   const box = el('div', undefined, 'tiles');
-  [['Total with me', s.capital + s.mine, 'wallet'], ['Amount in Groww', inGroww(s), 'bank'], ['Invested', s.capital, 'coins'], ['Total profit / loss', s.gross, s.gross < 0 ? 'down' : 'up'], ['My share', s.mine, 'user'], ['Broker share', s.broker, 'briefcase'], ['Withdrawn', s.withdrawn, 'withdraw']]
+  [['Total with me', withMe(s), 'wallet'], ['Amount in Groww', inGroww(s), 'bank'], ['Invested', s.capital, 'coins'], ['Total profit / loss', s.gross, s.gross < 0 ? 'down' : 'up'], ['My share', s.mine, 'user'], ['Broker share', s.broker, 'briefcase'], ['Withdrawn', s.withdrawn, 'withdraw']]
     .forEach(([k, v, pic]) => {
       const tile = el('div', undefined, 'tile');
       const label = el('span', undefined, 'label');
@@ -187,7 +189,7 @@ function renderHome() {
   let combined = 0, groww = 0;
   data.people.forEach(p => {
     const s = summary(p);
-    combined += s.capital + s.mine;
+    combined += withMe(s);
     groww += inGroww(s);
     const card = el('div', undefined, 'tile'), title = el('h3'), link = el('a', p.name);
     link.href = '#' + p.id;
@@ -205,7 +207,7 @@ function renderHome() {
       data.people = data.people.filter(o => o !== p);
       save();
     };
-    card.append(title, label, el('b', money(s.capital + s.mine)), held, el('b', money(inGroww(s))), del);
+    card.append(title, label, el('b', money(withMe(s))), held, el('b', money(inGroww(s))), del);
     $('cards').append(card);
   });
   if (!data.people.length) $('cards').append(el('p', 'No profiles yet. Add one below.', 'empty'));
@@ -247,7 +249,7 @@ function renderProfile(p) {
       tr.append(el('td', money(e.paise)), el('td'), el('td'), el('td'), el('td'));
     } else {
       const x = split(e.paise, p);
-      running += x.mine;
+      running += x.mine - (e.withdrawn || 0);
       held += e.paise - (e.withdrawn || 0);
       tr.append(el('td'), el('td', money(e.paise), signClass(e.paise)),
         el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)),
