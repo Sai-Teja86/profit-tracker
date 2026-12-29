@@ -52,6 +52,14 @@
   <a class="back" href="#">All profiles</a>
   <div id="details"></div>
   <section class="card">
+    <h2>Add investment</h2>
+    <form id="addInvestment">
+      <label>Date <input id="invDate" type="date" required></label>
+      <label>Amount (₹) <input id="invAmount" type="number" min="0.01" step="0.01" required></label>
+      <button class="primary">Add investment</button>
+    </form>
+  </section>
+  <section class="card">
     <h2 id="formTitle">Add day’s return</h2>
     <form id="form">
       <label>Date <input id="date" type="date" required></label>
@@ -62,7 +70,7 @@
     </form>
   </section>
   <section class="card">
-    <h2>Daily returns</h2>
+    <h2>History</h2>
     <div class="wrap" id="table"></div>
   </section>
 </div>
@@ -75,14 +83,16 @@ const DIRTY = KEY + '.unsent';
 const OWNER = KEY + '.owner';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 const blank = (name, capital = 0, startDate = '') =>
-  ({ id: uid(), name, startDate, capital, myPct: 60, shareLoss: false, entries: [] });
+  ({ id: uid(), name, startDate, capital, myPct: 60, shareLoss: false, entries: [], investments: [] });
+const isRow = e => typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number.isInteger(e.paise);
 const valid = d => d && Array.isArray(d.people) && d.people.every(p =>
   typeof p.name === 'string' && Number.isFinite(p.capital) && Number.isFinite(p.myPct) &&
   p.myPct >= 0 && p.myPct <= 100 && Array.isArray(p.entries) && p.entries.every(e =>
-    typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number.isInteger(e.paise)));
+    isRow(e)) &&
+  (p.investments === undefined || (Array.isArray(p.investments) && p.investments.every(isRow))));
 // Older saves have no profile id or start date.
 const upgrade = d => {
-  d.people.forEach(p => { p.id = /^[a-z0-9]+$/.test(p.id) ? p.id : uid(); p.startDate = p.startDate || ''; });
+  d.people.forEach(p => { p.id = typeof p.id === "string" && /^[a-z0-9]+$/.test(p.id) ? p.id : uid(); p.startDate = p.startDate || ''; p.investments = p.investments || []; });
   return d;
 };
 
@@ -118,7 +128,7 @@ function summary(p) {
     const x = split(e.paise, p);
     s.gross += e.paise; s.mine += x.mine; s.broker += x.broker;
     return s;
-  }, { gross: 0, mine: 0, broker: 0, capital: Math.round(p.capital * 100) });
+  }, { gross: 0, mine: 0, broker: 0, capital: p.investments.reduce((n, v) => n + v.paise, Math.round(p.capital * 100)) });
 }
 
 function save() {
@@ -138,23 +148,22 @@ function field(labelText, type, value, onChange) {
   return label;
 }
 // Entered once, then shown as text. The pencil is only for fixing a typo.
-function startDate(p) {
-  const input = () => field('Start date', 'date', p.startDate, v => p.startDate = v);
-  if (!p.startDate) return input();
+function once(name, isSet, shown, input) {
+  if (!isSet) return input();
   const box = el('div', undefined, 'fixed'), edit = el('button', undefined, 'icon-inline');
-  edit.title = 'Change start date';
-  edit.setAttribute('aria-label', 'Change start date');
+  edit.title = `Change ${name.toLowerCase()}`;
+  edit.setAttribute('aria-label', edit.title);
   edit.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg>';
   edit.onclick = () => box.replaceWith(input());
-  box.append(el('span', `Start date: ${p.startDate.split('-').reverse().join('-')}`), edit);
+  box.append(el('span', `${name}: ${shown}`), edit);
   return box;
 }
 function totals(s) {
   const box = el('div', undefined, 'tiles');
-  [['Total with me', s.capital + s.mine], ['Total profit / loss', s.gross], ['My share', s.mine], ['Broker share', s.broker]]
+  [['Total with me', s.capital + s.mine], ['Invested', s.capital], ['Total profit / loss', s.gross], ['My share', s.mine], ['Broker share', s.broker]]
     .forEach(([k, v], i) => {
       const tile = el('div', undefined, 'tile');
-      tile.append(el('span', k), el('b', money(v), i ? signClass(v) : ''));
+      tile.append(el('span', k), el('b', money(v), i > 1 ? signClass(v) : ''));
       box.append(tile);
     });
   return box;
@@ -200,8 +209,10 @@ function renderProfile(p) {
   const fields = el('div', undefined, 'card fields');
   fields.append(
     field('Name', 'text', p.name, v => p.name = v.trim() || p.name),
-    startDate(p),
-    field('Investment (₹)', 'number', p.capital, v => p.capital = Math.max(0, Number(v) || 0)),
+    once('Start date', p.startDate, p.startDate.split('-').reverse().join('-'),
+      () => field('Start date', 'date', p.startDate, v => p.startDate = v)),
+    once('First investment', p.capital, money(Math.round(p.capital * 100)),
+      () => field('First investment (₹)', 'number', p.capital, v => p.capital = Math.max(0, Number(v) || 0))),
     field('My share %', 'number', p.myPct, v => p.myPct = Math.min(100, Math.max(0, Number(v) || 0))),
     field('Broker shares losses', 'checkbox', p.shareLoss, v => p.shareLoss = v));
   const head1 = el('section'), sec = el('section');
@@ -210,26 +221,37 @@ function renderProfile(p) {
   $('details').replaceChildren(head1, sec);
 
   const table = el('table'), head = el('tr');
-  ['Date', 'Profit / loss', 'My share', 'Broker', 'Total with me', 'Note', '']
+  ['Date', 'Investment', 'Profit / loss', 'My share', 'Broker', 'Total with me', 'Note', '']
     .forEach(h => head.append(el('th', h)));
   table.append(head);
-  let running = s.capital;
-  const rows = [...p.entries].sort((a, b) => a.date.localeCompare(b.date)).map(e => {
-    const x = split(e.paise, p);
-    running += x.mine;
-    const tr = el('tr');
-    tr.append(el('td', e.date), el('td', money(e.paise), signClass(e.paise)),
-      el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)),
-      el('td', money(running)), el('td', e.note || '', 'note'));
-    const edit = el('button', 'Edit'), del = el('button', 'Delete'), td = el('td');
-    edit.onclick = () => startEdit(e);
+  let running = Math.round(p.capital * 100);
+  const all = [...p.investments.map(v => ({ ...v, added: true })), ...p.entries];
+  // same day: the investment counts before that day's return
+  all.sort((a, b) => a.date.localeCompare(b.date) || Boolean(b.added) - Boolean(a.added));
+  const rows = all.map(e => {
+    const tr = el('tr'), td = el('td'), del = el('button', 'Delete');
+    tr.append(el('td', e.date));
+    if (e.added) {
+      running += e.paise;
+      tr.append(el('td', money(e.paise)), el('td'), el('td'), el('td'));
+    } else {
+      const x = split(e.paise, p);
+      running += x.mine;
+      tr.append(el('td'), el('td', money(e.paise), signClass(e.paise)),
+        el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)));
+      const edit = el('button', 'Edit');
+      edit.onclick = () => startEdit(e);
+      td.append(edit, ' ');
+    }
+    tr.append(el('td', money(running)), el('td', e.note || '', 'note'));
     del.onclick = () => {
-      if (!confirm(`Delete ${e.date} entry for ${p.name}?`)) return;
-      p.entries = p.entries.filter(o => o.id !== e.id);
+      if (!confirm(`Delete ${e.date} ${e.added ? 'investment' : 'entry'} for ${p.name}?`)) return;
+      if (e.added) p.investments = p.investments.filter(o => o.id !== e.id);
+      else p.entries = p.entries.filter(o => o.id !== e.id);
       stopEdit();
       save();
     };
-    td.append(edit, ' ', del);
+    td.append(del);
     tr.append(td);
     return tr;
   });
@@ -268,6 +290,12 @@ $('form').onsubmit = ev => {
   stopEdit();
   save();
 };
+$('addInvestment').onsubmit = ev => {
+  ev.preventDefault();
+  current().investments.push({ id: uid(), date: $('invDate').value, paise: Math.round(Number($('invAmount').value) * 100) });
+  $('invAmount').value = '';
+  save();
+};
 $('addProfile').onsubmit = ev => {
   ev.preventDefault();
   const name = $('newName').value.trim();
@@ -277,7 +305,7 @@ $('addProfile').onsubmit = ev => {
   $('newStart').value = today();
   save();
 };
-window.onhashchange = () => { stopEdit(); render(); };
+window.onhashchange = () => { stopEdit(); $('invAmount').value = ''; $('invDate').value = today(); render(); };
 $('cancel').onclick = stopEdit;
 
 $('export').onclick = () => {
@@ -304,7 +332,7 @@ $('import').onchange = async ev => {
   ev.target.value = '';
 };
 
-$('date').value = $('newStart').value = today();
+$('date').value = $('newStart').value = $('invDate').value = today();
 
 // Cloud sync. The publishable key is meant to be public; row level security protects the data.
 const db = window.supabase?.createClient('https://eistdoqsjkofaqgjcggg.supabase.co', 'sb_publishable_-3LFGuCROt3x2ICoL0rxaQ_NbSB-RJR');
