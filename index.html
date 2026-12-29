@@ -10,7 +10,7 @@
 </head>
 <body>
 <header class="bar"><div class="container"><h1>Profit Split Tracker</h1>
-  <div class="row" id="account" hidden><span id="sync" role="status"></span><button id="signOut">Sign out</button></div>
+  <div class="row" id="account" hidden><label id="viewing" hidden>Account <select id="view"></select></label><span id="sync" role="status"></span><button id="signOut">Sign out</button></div>
 </div></header>
 <main class="container">
 <section class="card login" id="login" hidden>
@@ -22,6 +22,21 @@
   </form>
   <p id="loginMsg" role="alert"></p>
 </section>
+<nav class="row tabs" id="tabs" hidden><a class="back" id="tabHome" href="#">Profiles</a><a class="back" id="tabFamily" href="#family">Family</a></nav>
+
+<div id="family" hidden>
+  <section class="card">
+    <h2>Family</h2>
+    <p>People listed here can see and change everything in your account. Each signs in with their own login for that email.</p>
+    <form id="addMember">
+      <label>Email <input id="memberEmail" type="email" required></label>
+      <button class="primary">Add member</button>
+    </form>
+    <p id="familyMsg" role="alert"></p>
+    <ul class="members" id="members"></ul>
+  </section>
+</div>
+
 <div id="home">
   <p>Combined total</p>
   <p class="figure" id="combined"></p>
@@ -81,6 +96,7 @@
 const KEY = 'profitTracker.v1';
 const DIRTY = KEY + '.unsent';
 const OWNER = KEY + '.owner';
+const VIEW = KEY + '.view';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 const blank = (name, capital = 0, startDate = '') =>
   ({ id: uid(), name, startDate, capital, myPct: 60, shareLoss: false, entries: [], investments: [] });
@@ -132,8 +148,11 @@ function summary(p) {
 }
 
 function save() {
-  localStorage.setItem(KEY, JSON.stringify(data));
-  localStorage.setItem(DIRTY, '1');
+  unsaved = true;
+  if (mine()) { // only your own account is kept in this browser
+    localStorage.setItem(KEY, JSON.stringify(data));
+    localStorage.setItem(DIRTY, '1');
+  }
   render();
   push();
 }
@@ -173,10 +192,14 @@ function render() {
   if (!userId) return showLogin();
   $('login').hidden = true;
   $('account').hidden = false;
-  const p = current();
-  $('home').hidden = !!p;
+  const p = current(), family = location.hash === '#family';
+  $('home').hidden = !!p || family;
   $('profile').hidden = !p;
-  if (p) renderProfile(p); else renderHome();
+  $('family').hidden = !family;
+  $('tabs').hidden = !!p;
+  $('tabHome').setAttribute('aria-current', family ? 'false' : 'page');
+  $('tabFamily').setAttribute('aria-current', family ? 'page' : 'false');
+  if (p) renderProfile(p); else if (family) renderFamily(); else renderHome();
 }
 
 function renderHome() {
@@ -336,28 +359,65 @@ $('date').value = $('newStart').value = $('invDate').value = today();
 
 // Cloud sync. The publishable key is meant to be public; row level security protects the data.
 const db = window.supabase?.createClient('https://eistdoqsjkofaqgjcggg.supabase.co', 'sb_publishable_-3LFGuCROt3x2ICoL0rxaQ_NbSB-RJR');
-let userId = null;
+let userId = null, myEmail = '', account = null; // account: whose data is on screen
+let version = null, unsaved = false, shares = [];
 let queue = Promise.resolve();
+const mine = () => account === userId;
 const status = text => $('sync').textContent = text;
+const blankData = () => upgrade({ people: [blank('Me'), blank('Father')] });
+const fetchRow = () => db.from('tracker_data').select('data, version').eq('user_id', account).maybeSingle();
 
 function showLogin() {
   $('login').hidden = false;
-  $('account').hidden = $('home').hidden = $('profile').hidden = true;
+  ['account', 'tabs', 'home', 'profile', 'family'].forEach(id => $(id).hidden = true);
 }
 
-// Uploads run one after another, so an older save cannot overwrite a newer one.
+// Saves run one after another. The version check stops one person silently overwriting another.
 function push() {
   queue = queue.then(async () => {
     if (!userId) return;
+    const target = account, sent = JSON.stringify(data);
     status('Saving…');
-    const sent = JSON.stringify(data);
-    const { error } = await db.from('tracker_data')
-      .upsert({ user_id: userId, data: JSON.parse(sent), updated_at: new Date().toISOString() });
-    if (error) return status('Not saved to cloud');
-    if (sent === JSON.stringify(data)) localStorage.removeItem(DIRTY);
+    const body = { data: JSON.parse(sent), updated_at: new Date().toISOString() };
+    const { data: rows, error } = await (version === null
+      ? db.from('tracker_data').insert({ user_id: target, ...body, version: 1 }).select('version')
+      : db.from('tracker_data').update({ ...body, version: version + 1 }).eq('user_id', target).eq('version', version).select('version'));
+    if (account !== target) return;
+    if (error && error.code !== '23505') return status('Not saved to cloud');
+    if (error || !rows.length) return conflict();
+    version = rows[0].version;
+    if (sent === JSON.stringify(data)) {
+      unsaved = false;
+      if (mine()) localStorage.removeItem(DIRTY);
+    }
     status('Saved');
   }).catch(() => status('Not saved to cloud'));
   return queue;
+}
+
+function apply(row) {
+  data = upgrade(row.data);
+  version = row.version;
+  unsaved = false;
+  if (mine()) {
+    localStorage.setItem(KEY, JSON.stringify(data));
+    localStorage.removeItem(DIRTY);
+  }
+  status('Saved');
+}
+
+async function conflict() {
+  const { data: row, error } = await fetchRow();
+  if (error || (row && !valid(row.data))) return status('Not saved to cloud');
+  stopEdit();
+  if (row) {
+    apply(row);
+    render();
+    alert('This account was changed somewhere else. The latest data is loaded, so please redo your last change.');
+  } else if (!mine()) { // inside the queue, so do not wait for it
+    alert('You no longer have access to that account.');
+    setTimeout(() => switchTo(userId), 0);
+  }
 }
 
 function readLocal() {
@@ -369,53 +429,140 @@ function readLocal() {
 
 // askFirst: this browser has data from before sign-in existed, so do not replace it silently.
 async function pull(askFirst = false) {
-  const id = userId, before = JSON.stringify(data);
-  const { data: row, error } = await db.from('tracker_data').select('data').eq('user_id', id).maybeSingle();
-  if (userId !== id || JSON.stringify(data) !== before) return true; // edited while loading: keep the edit
+  const id = account, before = JSON.stringify(data);
+  const { data: row, error } = await fetchRow();
+  if (account !== id || JSON.stringify(data) !== before) return true; // edited while loading: keep the edit
   if (error || (row && !valid(row.data))) return false;
-  if (!row) { // nothing in the cloud yet: upload only what was really saved here
-    if (localStorage.getItem(KEY)) await push();
+  if (!row) {
+    if (!mine()) return false;
+    version = null;
+    if (localStorage.getItem(KEY)) await push(); // upload only what was really saved here
   } else if (askFirst && confirm('This browser has its own saved data. Press OK to upload it and replace the cloud copy, or Cancel to keep the cloud copy.')) {
+    version = row.version;
     localStorage.setItem(DIRTY, '1');
     await push();
-  } else {
-    data = upgrade(row.data);
-    localStorage.setItem(KEY, JSON.stringify(data));
-    localStorage.removeItem(DIRTY);
-    status('Saved');
-  }
+  } else apply(row);
   return true;
 }
 
-async function start(id) {
-  if (id === userId) return;
-  let owner = localStorage.getItem(OWNER);
-  if (owner && owner !== id) { // another account used this browser
-    [KEY, DIRTY, OWNER].forEach(k => localStorage.removeItem(k));
-    owner = null;
+async function openAccount(id) {
+  account = id;
+  version = null;
+  unsaved = false;
+  status('');
+  const local = mine() ? readLocal() : null;
+  const owned = localStorage.getItem(OWNER) === userId;
+  data = local || blankData();
+  if (local && owned && localStorage.getItem(DIRTY) &&
+      confirm('This browser has changes that are not in the cloud. Press OK to upload them, or Cancel to keep the cloud copy.')) {
+    const { data: row, error } = await fetchRow();
+    if (error) return false;
+    version = row ? row.version : null;
+    await push();
+    return true;
   }
-  const local = readLocal();
-  data = local || upgrade({ people: [blank('Me'), blank('Father')] });
-  userId = id;
-  const unsent = local && owner === id && localStorage.getItem(DIRTY);
-  if (unsent && confirm('This browser has changes that are not in the cloud. Press OK to upload them, or Cancel to keep the cloud copy.')) await push();
-  else if (!await pull(Boolean(local) && !owner)) {
-    userId = null;
-    showLogin();
-    $('loginMsg').textContent = 'Signed in, but your data could not be loaded. Reload to try again.';
-    return;
-  }
-  localStorage.setItem(OWNER, id);
+  return pull(Boolean(local) && !owned);
+}
+
+async function loadShares() {
+  const { data: list, error } = await db.from('family_members').select('owner_id, owner_email, member_email').order('member_email');
+  if (error) return false;
+  shares = list;
+  const others = shares.filter(f => f.owner_id !== userId);
+  $('viewing').hidden = !others.length;
+  $('view').replaceChildren(new Option('My account', userId), ...others.map(f => new Option(f.owner_email, f.owner_id)));
+  $('view').value = others.some(f => f.owner_id === account) ? account : userId;
+  return true;
+}
+
+function loadFailed() {
+  userId = account = null;
+  showLogin();
+  $('loginMsg').textContent = 'Signed in, but your data could not be loaded. Reload to try again.';
+}
+
+async function switchTo(id) {
+  if (!await openAccount(id) && (id === userId || !await openAccount(userId))) return loadFailed();
+  localStorage.setItem(VIEW, account);
+  localStorage.setItem(OWNER, userId);
+  $('view').value = account;
+  location.hash = '';
   render();
 }
 
+async function start(user) {
+  if (user.id === userId) return;
+  const owner = localStorage.getItem(OWNER);
+  if (owner && owner !== user.id) [KEY, DIRTY, OWNER, VIEW].forEach(k => localStorage.removeItem(k));
+  userId = user.id;
+  myEmail = user.email.toLowerCase();
+  account = userId;
+  if (!await loadShares()) return loadFailed();
+  const others = shares.filter(f => f.owner_id !== userId).map(f => f.owner_id);
+  let pick = localStorage.getItem(VIEW);
+  if (pick !== userId && !others.includes(pick)) {
+    // a family member with nothing of their own lands on the shared account
+    pick = userId;
+    if (others.length && !localStorage.getItem(KEY)) {
+      const { data: row } = await fetchRow();
+      if (!row) pick = others[0];
+    }
+  }
+  const hash = location.hash;
+  await switchTo(pick);
+  if (userId && hash === '#family') location.hash = hash;
+}
+
 function leave() {
-  userId = null;
+  userId = account = null;
+  version = null;
+  unsaved = false;
+  shares = [];
   stopEdit();
   location.hash = '';
-  data = upgrade({ people: [blank('Me'), blank('Father')] });
+  data = blankData();
   showLogin();
 }
+
+function renderFamily() {
+  const list = shares.filter(f => f.owner_id === userId);
+  $('members').replaceChildren(...list.map(f => {
+    const item = el('li'), del = el('button', 'Remove');
+    del.onclick = async () => {
+      if (!confirm(`Remove ${f.member_email}? They will lose access to your account.`)) return;
+      const { error } = await db.from('family_members').delete().eq('owner_id', userId).eq('member_email', f.member_email);
+      $('familyMsg').textContent = error ? 'Could not remove. Try again.' : '';
+      await loadShares();
+      render();
+    };
+    item.append(el('span', f.member_email), del);
+    return item;
+  }));
+  if (!list.length) $('members').append(el('li', 'No family members yet.'));
+}
+
+$('addMember').onsubmit = async ev => {
+  ev.preventDefault();
+  const email = $('memberEmail').value.trim().toLowerCase();
+  const say = text => $('familyMsg').textContent = text;
+  if (email === myEmail) return say('That is your own email.');
+  // your account needs a saved copy before anyone else can open it
+  if (mine() && version === null) await push();
+  const { error } = await db.from('family_members').insert({ owner_id: userId, owner_email: myEmail, member_email: email });
+  if (error) return say(error.code === '23505' ? 'Already added.' : 'Could not add. Try again.');
+  ev.target.reset();
+  say(`Added ${email}.`);
+  await loadShares();
+  render();
+};
+
+// Leaving a shared account with unsaved changes would drop them.
+const canLeave = () => !unsaved || confirm('Some changes are not saved to the cloud and will be lost. Continue?');
+$('view').onchange = async () => {
+  await queue;
+  if (!mine() && !canLeave()) return $('view').value = account;
+  switchTo($('view').value);
+};
 
 $('loginForm').onsubmit = async ev => {
   ev.preventDefault();
@@ -426,22 +573,28 @@ $('loginForm').onsubmit = async ev => {
 };
 $('signOut').onclick = async () => {
   await queue;
-  if (localStorage.getItem(DIRTY) && !confirm('Some changes are not saved to the cloud and will be lost. Sign out anyway?')) return;
-  [KEY, DIRTY, OWNER].forEach(k => localStorage.removeItem(k));
+  if ((unsaved || localStorage.getItem(DIRTY)) && !confirm('Some changes are not saved to the cloud and will be lost. Sign out anyway?')) return;
+  [KEY, DIRTY, OWNER, VIEW].forEach(k => localStorage.removeItem(k));
   await db.auth.signOut({ scope: 'local' });
   leave();
 };
-// Pick up changes made on another device.
+// Pick up changes made on another device or by family.
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !userId || editing) return;
-  if (localStorage.getItem(DIRTY)) push();
+  await queue;
+  await loadShares();
+  if (!mine() && !shares.some(f => f.owner_id === account)) {
+    alert('You no longer have access to that account.');
+    return switchTo(userId);
+  }
+  if (unsaved || (mine() && localStorage.getItem(DIRTY))) push();
   else if (await pull()) render();
 });
 
 showLogin();
 if (db) db.auth.onAuthStateChange((event, session) => {
   // Deferred: calling Supabase inside this callback can deadlock.
-  setTimeout(() => session ? start(session.user.id) : userId && leave(), 0);
+  setTimeout(() => session ? start(session.user) : userId && leave(), 0);
 });
 else $('loginMsg').textContent = 'Could not load the sign-in library. Check your connection.';
 </script>
