@@ -1,0 +1,53 @@
+/* Hallmark · shape: app screen · genre: playful · theme: Squeeze (deal 3/3, seed colorful-profit-split-tracker-b7d3·01074bc2·2026-12-29·r0) · redesign: full
+ * nav: top bar, name only · signature: the combined total set huge over coloured profile tiles · states: empty, full
+ * axes: mid/geometric-sans/warm · posture: drenched · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, one tile recipe and one card recipe only */
+/* Hallmark · reworded "← All profiles" to "All profiles" · 63 names the arrow */
+@import url("./tokens.css");
+@import url("./base.css");
+
+.bar { padding-block: var(--space-md); border-bottom: var(--rule-bar) solid var(--color-rule); }
+h1 { font-size: var(--text-xl); }
+main { padding-block: var(--space-lg) var(--space-2xl); }
+section { margin-top: var(--space-xl); }
+section > h2, .card > h2 { margin-bottom: var(--space-md); }
+.figure { display: block; font: var(--display-weight) clamp(2.5rem, 9vw, 6rem)/1 var(--font-display); letter-spacing: -0.04em; overflow-wrap: anywhere; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--space-md); }
+.tile { display: grid; gap: var(--space-xs); justify-items: start; align-content: start; min-width: 0; padding: var(--space-lg); border-radius: var(--radius-card); background: var(--tile-peach); color: var(--color-card-ink); }
+.tile:nth-child(4n+2) { background: var(--tile-sun); }
+.tile:nth-child(4n+3) { background: var(--tile-pink); }
+.tile:nth-child(4n+4) { background: var(--tile-sky); }
+.tile b { font: var(--display-weight) var(--text-2xl)/1.2 var(--font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tile h3 { font-size: var(--text-xl); }
+.empty { color: var(--color-muted); }
+
+.card { background: var(--color-card); color: var(--color-card-ink); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: var(--space-lg); }
+form, .fields { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: end; }
+label { display: grid; gap: var(--space-2xs); font-size: var(--text-sm); font-weight: 700; min-width: 0; }
+input { min-height: 44px; max-width: 100%; padding: var(--space-xs) var(--space-sm); border: var(--rule-bar) solid var(--color-rule); border-radius: var(--radius-control); background: var(--color-card); color: var(--color-card-ink); }
+input[type=checkbox] { min-height: 0; width: 24px; height: 24px; accent-color: var(--color-paper); }
+input[type=file] { border-color: var(--color-ink); background: transparent; color: var(--color-ink); }
+
+button, .back { min-height: 44px; padding: var(--space-xs) var(--space-lg); border: var(--rule-bar) solid currentColor; border-radius: var(--radius-control); background: transparent; color: inherit; font-weight: 700; cursor: pointer; transition: translate var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out); }
+.back { display: inline-flex; align-items: center; text-decoration: none; }
+.primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.primary:hover { background: var(--color-accent-2); border-color: var(--color-accent-2); }
+button:not(.primary):hover, .back:hover { background: color-mix(in oklab, currentColor 12%, transparent); }
+button:active, .back:active { translate: 0 1px; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.card :focus-visible, .tile :focus-visible { outline-color: var(--color-card-ink); }
+
+.row { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: center; }
+.wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+th, td { border-bottom: var(--rule-hair) solid var(--color-rule); padding: var(--space-sm) var(--space-xs); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child, .note { text-align: left; }
+td button { min-height: 32px; padding: var(--space-2xs) var(--space-sm); }
+.pos { color: var(--color-gain); }
+.neg { color: var(--color-loss); }
+.tiles > .tile { position: relative; }
+.tile h3 { padding-right: var(--space-2xl); }
+button.icon { position: absolute; top: var(--space-md); right: var(--space-md); display: grid; place-items: center; width: 44px; padding: 0; border-color: transparent; }
+.fixed { display: flex; align-items: center; gap: var(--space-2xs); min-height: 44px; font-weight: 700; }
+button.icon-inline { display: grid; place-items: center; width: 44px; padding: 0; border-color: transparent; }

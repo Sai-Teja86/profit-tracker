@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Track daily returns and the profit split for each profile.">
+<title>Profit Split Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+</head>
+<body>
+<header class="bar"><div class="container"><h1>Profit Split Tracker</h1></div></header>
+<main class="container">
+<div id="home">
+  <p>Combined total</p>
+  <p class="figure" id="combined"></p>
+  <section>
+    <h2>Profiles</h2>
+    <div class="tiles" id="cards"></div>
+  </section>
+  <section class="card">
+    <h2>New profile</h2>
+    <form id="addProfile">
+      <label>Name <input id="newName" type="text" required></label>
+      <label>Start date <input id="newStart" type="date" required></label>
+      <label>Investment (₹) <input id="newCapital" type="number" min="0" step="0.01" required></label>
+      <button class="primary">Add profile</button>
+    </form>
+  </section>
+  <section>
+    <h2>Backup</h2>
+    <p>Data stays in this browser only. Export regularly.</p>
+    <div class="row">
+      <button id="export">Export backup</button>
+      <label>Import backup <input id="import" type="file" accept=".json"></label>
+    </div>
+  </section>
+</div>
+
+<div id="profile" hidden>
+  <a class="back" href="#">All profiles</a>
+  <div id="details"></div>
+  <section class="card">
+    <h2 id="formTitle">Add day’s return</h2>
+    <form id="form">
+      <label>Date <input id="date" type="date" required></label>
+      <label>Profit / loss (₹, minus for loss) <input id="amount" type="number" step="0.01" required></label>
+      <label>Note <input id="note" type="text"></label>
+      <button class="primary">Save</button>
+      <button type="button" id="cancel" hidden>Cancel</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Daily returns</h2>
+    <div class="wrap" id="table"></div>
+  </section>
+</div>
+</main>
+
+<script>
+const KEY = 'profitTracker.v1';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+const blank = (name, capital = 0, startDate = '') =>
+  ({ id: uid(), name, startDate, capital, myPct: 60, shareLoss: false, entries: [] });
+const valid = d => d && Array.isArray(d.people) && d.people.every(p =>
+  typeof p.name === 'string' && Number.isFinite(p.capital) && Number.isFinite(p.myPct) &&
+  p.myPct >= 0 && p.myPct <= 100 && Array.isArray(p.entries) && p.entries.every(e =>
+    typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number.isInteger(e.paise)));
+// Older saves have no profile id or start date.
+const upgrade = d => {
+  d.people.forEach(p => { p.id = /^[a-z0-9]+$/.test(p.id) ? p.id : uid(); p.startDate = p.startDate || ''; });
+  return d;
+};
+
+let data = upgrade({ people: [blank('Me'), blank('Father')] });
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (valid(saved)) data = upgrade(saved);
+} catch {}
+let editing = null; // id of the entry being edited
+const current = () => data.people.find(p => p.id === location.hash.slice(1));
+
+const $ = id => document.getElementById(id);
+const money = paise => (paise / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+const today = () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+// All sums use whole paise. Broker share is the remainder, so the two shares always add up.
+function split(paise, person) {
+  const mine = paise < 0 && !person.shareLoss ? paise : Math.round(paise * person.myPct / 100);
+  return { mine, broker: paise - mine };
+}
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+const signClass = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+
+function summary(p) {
+  return p.entries.reduce((s, e) => {
+    const x = split(e.paise, p);
+    s.gross += e.paise; s.mine += x.mine; s.broker += x.broker;
+    return s;
+  }, { gross: 0, mine: 0, broker: 0, capital: Math.round(p.capital * 100) });
+}
+
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(data));
+  render();
+}
+
+function field(labelText, type, value, onChange) {
+  const label = el('label', labelText), input = el('input');
+  input.type = type;
+  if (type === 'checkbox') input.checked = value; else input.value = value;
+  if (type === 'number') { input.min = 0; input.step = 'any'; }
+  input.onchange = () => { onChange(type === 'checkbox' ? input.checked : input.value); save(); };
+  label.append(input);
+  return label;
+}
+// Entered once, then shown as text. The pencil is only for fixing a typo.
+function startDate(p) {
+  const input = () => field('Start date', 'date', p.startDate, v => p.startDate = v);
+  if (!p.startDate) return input();
+  const box = el('div', undefined, 'fixed'), edit = el('button', undefined, 'icon-inline');
+  edit.title = 'Change start date';
+  edit.setAttribute('aria-label', 'Change start date');
+  edit.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg>';
+  edit.onclick = () => box.replaceWith(input());
+  box.append(el('span', `Start date: ${p.startDate.split('-').reverse().join('-')}`), edit);
+  return box;
+}
+function totals(s) {
+  const box = el('div', undefined, 'tiles');
+  [['Total with me', s.capital + s.mine], ['Total profit / loss', s.gross], ['My share', s.mine], ['Broker share', s.broker]]
+    .forEach(([k, v], i) => {
+      const tile = el('div', undefined, 'tile');
+      tile.append(el('span', k), el('b', money(v), i ? signClass(v) : ''));
+      box.append(tile);
+    });
+  return box;
+}
+
+function render() {
+  const p = current();
+  $('home').hidden = !!p;
+  $('profile').hidden = !p;
+  if (p) renderProfile(p); else renderHome();
+}
+
+function renderHome() {
+  $('cards').replaceChildren();
+  let combined = 0;
+  data.people.forEach(p => {
+    const s = summary(p);
+    combined += s.capital + s.mine;
+    const card = el('div', undefined, 'tile'), title = el('h3'), link = el('a', p.name);
+    link.href = '#' + p.id;
+    title.append(link);
+    const del = el('button', undefined, 'icon');
+    del.title = 'Delete profile';
+    del.setAttribute('aria-label', `Delete profile ${p.name}`);
+    del.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>';
+    del.onclick = () => {
+      if (!confirm(`Delete profile "${p.name}" and its ${p.entries.length} entries? This cannot be undone.`)) return;
+      data.people = data.people.filter(o => o !== p);
+      save();
+    };
+    card.append(title, el('span', 'Total with me'), el('b', money(s.capital + s.mine)), del);
+    $('cards').append(card);
+  });
+  if (!data.people.length) $('cards').append(el('p', 'No profiles yet. Add one below.', 'empty'));
+  $('combined').textContent = money(combined);
+}
+
+function renderProfile(p) {
+  const s = summary(p);
+  const fields = el('div', undefined, 'card fields');
+  fields.append(
+    field('Name', 'text', p.name, v => p.name = v.trim() || p.name),
+    startDate(p),
+    field('Investment (₹)', 'number', p.capital, v => p.capital = Math.max(0, Number(v) || 0)),
+    field('My share %', 'number', p.myPct, v => p.myPct = Math.min(100, Math.max(0, Number(v) || 0))),
+    field('Broker shares losses', 'checkbox', p.shareLoss, v => p.shareLoss = v));
+  const head1 = el('section'), sec = el('section');
+  head1.append(el('h2', p.name), totals(s));
+  sec.append(fields);
+  $('details').replaceChildren(head1, sec);
+
+  const table = el('table'), head = el('tr');
+  ['Date', 'Profit / loss', 'My share', 'Broker', 'Total with me', 'Note', '']
+    .forEach(h => head.append(el('th', h)));
+  table.append(head);
+  let running = s.capital;
+  const rows = [...p.entries].sort((a, b) => a.date.localeCompare(b.date)).map(e => {
+    const x = split(e.paise, p);
+    running += x.mine;
+    const tr = el('tr');
+    tr.append(el('td', e.date), el('td', money(e.paise), signClass(e.paise)),
+      el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)),
+      el('td', money(running)), el('td', e.note || '', 'note'));
+    const edit = el('button', 'Edit'), del = el('button', 'Delete'), td = el('td');
+    edit.onclick = () => startEdit(e);
+    del.onclick = () => {
+      if (!confirm(`Delete ${e.date} entry for ${p.name}?`)) return;
+      p.entries = p.entries.filter(o => o.id !== e.id);
+      stopEdit();
+      save();
+    };
+    td.append(edit, ' ', del);
+    tr.append(td);
+    return tr;
+  });
+  table.append(...rows.reverse()); // newest first
+  $('table').replaceChildren(table);
+}
+
+function startEdit(e) {
+  editing = e.id;
+  $('date').value = e.date;
+  $('amount').value = e.paise / 100;
+  $('note').value = e.note || '';
+  $('formTitle').textContent = 'Edit return';
+  $('cancel').hidden = false;
+  $('form').scrollIntoView();
+}
+function stopEdit() {
+  editing = null;
+  $('amount').value = $('note').value = '';
+  $('date').value = today();
+  $('formTitle').textContent = 'Add day’s return';
+  $('cancel').hidden = true;
+}
+
+$('form').onsubmit = ev => {
+  ev.preventDefault();
+  const p = current();
+  const entry = {
+    id: editing || uid(),
+    date: $('date').value,
+    paise: Math.round(Number($('amount').value) * 100),
+    note: $('note').value.trim()
+  };
+  p.entries = p.entries.filter(e => e.id !== entry.id);
+  p.entries.push(entry);
+  stopEdit();
+  save();
+};
+$('addProfile').onsubmit = ev => {
+  ev.preventDefault();
+  const name = $('newName').value.trim();
+  if (!name) return;
+  data.people.push(blank(name, Number($('newCapital').value), $('newStart').value));
+  ev.target.reset();
+  $('newStart').value = today();
+  save();
+};
+window.onhashchange = () => { stopEdit(); render(); };
+$('cancel').onclick = stopEdit;
+
+$('export').onclick = () => {
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = `profit-backup-${today()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('import').onchange = async ev => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  try {
+    const next = JSON.parse(await file.text());
+    if (!valid(next)) throw new Error();
+    if (confirm('Replace all current data with this backup?')) {
+      data = upgrade(next);
+      stopEdit();
+      save();
+    }
+  } catch {
+    alert('Not a valid backup file.');
+  }
+  ev.target.value = '';
+};
+
+$('date').value = $('newStart').value = today();
+render();
+</script>
+</body>
+</html>
