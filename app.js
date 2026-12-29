@@ -525,7 +525,7 @@ setInterval(() => { if (userId && idleTooLong()) idleOut(); }, 30000);
 
 $('google').onclick = async () => {
   localStorage.removeItem(SEEN);
-  const { error } = await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+  const { error } = await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
   if (error) $('loginMsg').textContent = error.message;
 };
 // The button appears only once Google is switched on in Supabase.
