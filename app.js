@@ -200,7 +200,57 @@ function monthTable() {
   return table;
 }
 
+// Removing something needs a code sent to the signed-in person's email. The database checks it too:
+// it accepts a removal only within 10 minutes of a code being used.
+let codeAsked = null; // the question on screen: { promise, done }
+function confirmCode(what) {
+  if (codeAsked) return codeAsked.promise;
+  const ask = codeAsked = {};
+  ask.promise = new Promise(done => ask.done = done);
+  $('codeWhat').textContent = `${what} A code is being sent to ${myEmail}.`;
+  $('code').value = '';
+  $('codeDialog').showModal();
+  sendCode();
+  return ask.promise;
+}
+function answerCode(ok) {
+  const ask = codeAsked;
+  codeAsked = null;
+  $('codeDialog').close();
+  ask?.done(ok);
+}
+async function sendCode() {
+  $('codeAgain').disabled = true;
+  $('codeMsg').textContent = 'Sending…';
+  try {
+    const { error } = await db.auth.signInWithOtp({ email: myEmail, options: { shouldCreateUser: false } });
+    $('codeMsg').textContent = !error ? 'Code sent. Check your mail, including spam.'
+      : error.code === 'over_email_send_rate_limit' ? 'A code was sent moments ago. Use that one, or wait before sending again.'
+      : error.code === 'email_address_not_authorized' ? 'Mail is not set up for this address yet. Ask the person who runs this tracker.'
+      : 'The code could not be sent. Try again.';
+  } catch { $('codeMsg').textContent = 'The code could not be sent. Check your connection.'; }
+  $('codeAgain').disabled = false;
+}
+$('codeForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const ask = codeAsked;
+  $('codeOk').disabled = true;
+  $('codeMsg').textContent = 'Checking…';
+  let error;
+  try { ({ error } = await db.auth.verifyOtp({ email: myEmail, token: $('code').value.trim(), type: 'email' })); }
+  catch { error = true; }
+  $('codeOk').disabled = false;
+  if (ask !== codeAsked) return; // cancelled while checking
+  if (error) return $('codeMsg').textContent = 'That code is wrong or has expired.';
+  answerCode(true);
+};
+$('codeAgain').onclick = sendCode;
+$('codeCancel').onclick = () => answerCode(false);
+// Escape. The close event can arrive late, after a new question has opened.
+$('codeDialog').onclose = () => { if (!$('codeDialog').open) answerCode(false); };
+
 function closeDialogs() {
+  answerCode(false);
   $('invDialog').close();
   $('newDialog').close();
 }
@@ -242,9 +292,11 @@ function renderHome() {
     del.title = 'Delete profile';
     del.setAttribute('aria-label', `Delete profile ${p.name}`);
     del.append(icon('trash'));
-    del.onclick = () => {
+    del.onclick = async () => {
       if (!confirm(`Delete profile "${p.name}" and its ${p.entries.length} entries? This cannot be undone.`)) return;
-      data.people = data.people.filter(o => o !== p);
+      const from = account;
+      if (!await confirmCode(`Deleting profile "${p.name}".`) || account !== from) return;
+      data.people = data.people.filter(o => o.id !== p.id); // by id: the data may have been reloaded meanwhile
       save();
     };
     card.append(title, label, el('b', money(withMe(s))), held, el('b', money(inGroww(s))), del);
@@ -399,7 +451,8 @@ $('import').onchange = async ev => {
   try {
     const next = JSON.parse(await file.text());
     if (!valid(next)) throw new Error();
-    if (confirm('Replace all current data with this backup?')) {
+    const from = account;
+    if (confirm('Replace all current data with this backup?') && await confirmCode('Replacing all data with a backup.') && account === from) {
       data = upgrade(next);
       stopEdit();
       save();
@@ -441,6 +494,11 @@ function push() {
       ? db.from('tracker_data').insert({ user_id: target, ...body, version: 1 }).select('version')
       : db.from('tracker_data').update({ ...body, version: version + 1 }).eq('user_id', target).eq('version', version).select('version'));
     if (account !== target) return;
+    if (error?.message === 'code_required') { // this save drops a profile that is in the cloud
+      status('Not saved to cloud');
+      confirmCode('This save removes a profile that is in the cloud.').then(ok => { if (ok && account === target) push(); });
+      return;
+    }
     if (error && error.code !== '23505') return status('Not saved to cloud');
     if (error || !rows.length) return conflict();
     version = rows[0].version;
@@ -610,15 +668,17 @@ function renderFamily() {
     del.prepend(icon('trash'));
     del.onclick = async () => {
       if (!confirm(`Remove ${f.member_email}? They will lose access to your account.`)) return;
-      const { error } = await db.from('family_members').delete().eq('owner_id', userId).eq('member_email', f.member_email);
-      $('familyMsg').textContent = error ? 'Could not remove. Try again.' : '';
+      if (!await confirmCode(`Removing ${f.member_email}.`)) return;
+      const { data: gone, error } = await db.from('family_members').delete().eq('owner_id', userId).eq('member_email', f.member_email).select('member_email');
+      $('familyMsg').textContent = error || !gone.length ? 'Could not remove. Try again.' : '';
       await loadShares();
       render();
     };
     const actions = el('span', undefined, 'row'), invite = el('a', 'Send invite', 'back');
     invite.prepend(icon('mail'));
     invite.href = inviteLink(f.member_email);
-    actions.append(invite, del);
+    if (!logins?.has(f.member_email)) actions.append(invite); // already in: nothing to invite
+    actions.append(del);
     const who = el('div'), seen = el('p', undefined, 'label seen');
     seen.append(icon('history'), lastLogin(f.member_email));
     who.append(el('b', f.member_email), seen);
