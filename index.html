@@ -8,33 +8,34 @@
 <meta name="description" content="Track daily returns and the profit split for each profile.">
 <title>Profit Split Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800&family=Manrope:wght@500;700&display=swap" rel="stylesheet">
-<link href="style.css?v=3" rel="stylesheet">
+<link href="style.css?v=4" rel="stylesheet">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body>
-<header class="bar"><div class="container"><h1>Profit Split Tracker</h1>
-  <div class="row" id="account" hidden><label id="viewing" hidden>Account <select id="view"></select></label><span id="sync" role="status"></span><button id="signOut">Sign out</button></div>
+<header class="bar"><div class="container"><h1 data-icon="pie">Profit Split Tracker</h1>
+  <div class="row" id="account" hidden><label id="viewing" hidden>Account <select id="view"></select></label><span id="sync" role="status"></span><button id="signOut" data-icon="logout"><span class="text">Sign out</span></button></div>
 </div></header>
 <main class="container">
 <section class="card login" id="login" hidden>
-  <h2>Sign in</h2>
+  <h2 data-icon="user">Sign in</h2>
   <form id="loginForm">
     <label>Email <input id="email" type="email" maxlength="254" autocomplete="username" required></label>
     <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
-    <button class="primary">Sign in</button>
+    <button class="primary" data-icon="login">Sign in</button>
   </form>
-  <button type="button" id="google" hidden>Sign in with Google</button>
+  <button type="button" id="google" data-icon="google" hidden>Sign in with Google</button>
   <p id="loginMsg" role="alert"></p>
   <p><a href="privacy.html">Privacy policy</a></p>
 </section>
-<nav class="row tabs" id="tabs" hidden><a class="back" id="tabHome" href="#">Profiles</a><a class="back" id="tabFamily" href="#family">Family</a></nav>
+<nav class="row tabs" id="tabs" hidden><a class="back" id="tabHome" href="#" data-icon="grid">Profiles</a><a class="back" id="tabFamily" href="#family" data-icon="users">Family</a></nav>
 
 <div id="family" hidden>
   <section class="card">
-    <h2>Family</h2>
+    <h2 data-icon="users">Family</h2>
     <p>People listed here can see and change everything in your account. They sign in with Google using that email. Use Send invite to mail them the link from your own mail app.</p>
     <form id="addMember">
       <label>Email <input id="memberEmail" type="email" maxlength="254" required></label>
-      <button class="primary">Add member</button>
+      <button class="primary" data-icon="userPlus">Add member</button>
     </form>
     <p id="noInvite" hidden>Only the account owner can invite family members.</p>
     <p id="familyMsg" role="alert"></p>
@@ -46,58 +47,58 @@
   <p>Combined total</p>
   <p class="figure" id="combined"></p>
   <section>
-    <h2>Profiles</h2>
+    <h2 data-icon="grid">Profiles</h2>
     <div class="tiles" id="cards"></div>
   </section>
   <section class="card">
-    <h2>New profile</h2>
+    <h2 data-icon="userPlus">New profile</h2>
     <form id="addProfile">
       <label>Name <input id="newName" type="text" maxlength="60" required></label>
       <label>Start date <input id="newStart" type="date" required></label>
       <label>Investment (₹) <input id="newCapital" type="number" min="0" step="0.01" required></label>
-      <button class="primary">Add profile</button>
+      <button class="primary" data-icon="plus">Add profile</button>
     </form>
   </section>
   <section>
-    <h2>Backup</h2>
+    <h2 data-icon="shield">Backup</h2>
     <p>Data is saved to your account. Export a copy now and then.</p>
     <div class="row">
-      <button id="export">Export backup</button>
+      <button id="export" data-icon="download">Export backup</button>
       <label>Import backup <input id="import" type="file" accept=".json"></label>
     </div>
   </section>
 </div>
 
 <div id="profile" hidden>
-  <a class="back" href="#">All profiles</a>
+  <a class="back" href="#" data-icon="back">All profiles</a>
   <div id="details"></div>
   <section class="card">
-    <h2 id="formTitle">Add day’s return</h2>
+    <h2 data-icon="calendar"><span id="formTitle">Add day’s return</span></h2>
     <form id="form">
       <label>Date <input id="date" type="date" required></label>
       <label>Profit / loss (₹, minus for loss) <input id="amount" type="number" step="0.01" required></label>
       <label>Note <input id="note" type="text" maxlength="200"></label>
-      <button class="primary">Save</button>
-      <button type="button" id="cancel" hidden>Cancel</button>
+      <button class="primary" data-icon="check">Save</button>
+      <button type="button" id="cancel" data-icon="close" hidden>Cancel</button>
     </form>
   </section>
   <section class="card">
-    <h2>History</h2>
+    <h2 data-icon="history">History</h2>
     <div class="wrap" id="table"></div>
   </section>
 </div>
 <dialog class="card" id="invDialog" aria-labelledby="invTitle">
-  <h2 id="invTitle">Add investment</h2>
+  <h2 id="invTitle" data-icon="coins">Add investment</h2>
   <form id="addInvestment">
     <label>Date <input id="invDate" type="date" required></label>
     <label>Amount (₹) <input id="invAmount" type="number" min="0.01" step="0.01" required></label>
-    <button class="primary">Add investment</button>
-    <button type="button" id="invCancel">Cancel</button>
+    <button class="primary" data-icon="plus">Add investment</button>
+    <button type="button" id="invCancel" data-icon="close">Cancel</button>
   </form>
 </dialog>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

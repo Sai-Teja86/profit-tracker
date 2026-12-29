@@ -29,6 +29,8 @@ try {
   const saved = JSON.parse(localStorage.getItem(KEY));
   if (valid(saved)) data = upgrade(saved);
 } catch {}
+let fresh = null; // id of the row just saved, highlighted once
+const lastShown = new Map(); // figures already on screen, so only a changed one animates
 let editing = null; // id of the entry being edited
 const current = () => data.people.find(p => p.id === location.hash.slice(1));
 
@@ -49,6 +51,50 @@ function el(tag, text, cls) {
   if (cls) n.className = cls;
   return n;
 }
+// 24px stroke icons. The markup is fixed text from this file, never user data.
+const ICONS = {
+  pie: 'M21 12a9 9 0 1 1-9-9v9z M16 3.9A9 9 0 0 1 20.1 8H16z',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9',
+  login: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4 M10 17l5-5-5-5 M15 12H3',
+  user: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8',
+  userPlus: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M19 8v6 M22 11h-6',
+  grid: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4',
+  download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3',
+  back: 'M15 18l-6-6 6-6',
+  calendar: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M8 3v4 M16 3v4 M3 10h18',
+  check: 'M20 6L9 17l-5-5',
+  close: 'M18 6L6 18 M6 6l12 12',
+  plus: 'M5 12h14 M12 5v14',
+  history: 'M3 12a9 9 0 1 0 9-9 9.7 9.7 0 0 0-6.7 2.7L3 8 M3 3v5h5 M12 7v5l4 2',
+  coins: 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M18.1 10.4A6 6 0 1 1 10.3 18',
+  wallet: 'M3 6a2 2 0 0 1 2-2h13v4 M3 6v12a2 2 0 0 0 2 2h15V8H5a2 2 0 0 1-2-2z M16 14h.01',
+  up: 'M16 7h6v6 M22 7l-8.5 8.5-5-5L2 17',
+  down: 'M16 17h6v-6 M22 17l-8.5-8.5-5 5L2 7',
+  briefcase: 'M4 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2 M2 13h20',
+  mail: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M22 7l-10 7L2 7',
+  edit: 'M4 20h4L19 9l-4-4L4 16v4z M13 7l4 4',
+  trash: 'M3 6h18 M8 6V4h8v2 M19 6l-1 14H6L5 6 M10 11v5 M14 11v5',
+  loader: 'M21 12a9 9 0 1 1-6.2-8.6',
+  alert: 'M12 9v4 M12 17h.01 M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'
+};
+const GOOGLE = '<path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.5 5.5 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3a7.2 7.2 0 0 1-10.8-3.8h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8L20 3.2A12 12 0 0 0 1.3 6.6l4 3.1A7.2 7.2 0 0 1 12 4.8z"/>';
+function icon(name) {
+  const box = el('span', undefined, `i i-${name}`);
+  box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<svg viewBox="0 0 24 24">${name === 'google' ? GOOGLE : `<path d="${ICONS[name]}"/>`}</svg>`;
+  return box;
+}
+function iconButton(name, label) {
+  const b = el('button', undefined, 'icon-inline');
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.append(icon(name));
+  return b;
+}
+document.querySelectorAll('[data-icon]').forEach(n => n.prepend(icon(n.dataset.icon)));
+
 const signClass = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 
 function summary(p) {
@@ -81,27 +127,32 @@ function field(labelText, type, value, onChange) {
 // Entered once, then shown as text. The pencil is only for fixing a typo.
 function once(name, isSet, shown, input) {
   if (!isSet) return input();
-  const box = el('div', undefined, 'fixed'), edit = el('button', undefined, 'icon-inline');
-  edit.title = `Change ${name.toLowerCase()}`;
-  edit.setAttribute('aria-label', edit.title);
-  edit.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg>';
+  const box = el('div', undefined, 'fixed'), edit = iconButton('edit', `Change ${name.toLowerCase()}`);
   edit.onclick = () => box.replaceWith(input());
   box.append(el('span', `${name}: ${shown}`), edit);
   return box;
 }
-function totals(s) {
+function figure(key, value, cls = '') {
+  const b = el('b', money(value), cls), old = lastShown.get(key);
+  if (old !== undefined && old !== value) b.classList.add('changed');
+  lastShown.set(key, value);
+  return b;
+}
+function totals(p, s) {
   const box = el('div', undefined, 'tiles');
-  [['Total with me', s.capital + s.mine], ['Invested', s.capital], ['Total profit / loss', s.gross], ['My share', s.mine], ['Broker share', s.broker]]
-    .forEach(([k, v], i) => {
+  [['Total with me', s.capital + s.mine, 'wallet'], ['Invested', s.capital, 'coins'], ['Total profit / loss', s.gross, s.gross < 0 ? 'down' : 'up'], ['My share', s.mine, 'user'], ['Broker share', s.broker, 'briefcase']]
+    .forEach(([k, v, pic], i) => {
       const tile = el('div', undefined, 'tile');
-      const label = el('span', k);
+      const label = el('span', undefined, 'label');
+      label.append(icon(pic), k);
       if (k === 'Invested') {
-        const add = el('button', '+ Add', 'add');
+        const add = el('button', 'Add', 'add');
+        add.prepend(icon('plus'));
         add.setAttribute('aria-label', 'Add investment');
         add.onclick = openInvestment;
-        label.append(' ', add);
+        label.append(add);
       }
-      tile.append(label, el('b', money(v), i > 1 ? signClass(v) : ''));
+      tile.append(label, figure(p.id + k, v, i > 1 ? signClass(v) : ''));
       box.append(tile);
     });
   return box;
@@ -136,16 +187,18 @@ function renderHome() {
     const card = el('div', undefined, 'tile'), title = el('h3'), link = el('a', p.name);
     link.href = '#' + p.id;
     title.append(link);
+    const label = el('span', undefined, 'label');
+    label.append(icon('wallet'), 'Total with me');
     const del = el('button', undefined, 'icon');
     del.title = 'Delete profile';
     del.setAttribute('aria-label', `Delete profile ${p.name}`);
-    del.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>';
+    del.append(icon('trash'));
     del.onclick = () => {
       if (!confirm(`Delete profile "${p.name}" and its ${p.entries.length} entries? This cannot be undone.`)) return;
       data.people = data.people.filter(o => o !== p);
       save();
     };
-    card.append(title, el('span', 'Total with me'), el('b', money(s.capital + s.mine)), del);
+    card.append(title, label, el('b', money(s.capital + s.mine)), del);
     $('cards').append(card);
   });
   if (!data.people.length) $('cards').append(el('p', 'No profiles yet. Add one below.', 'empty'));
@@ -164,7 +217,7 @@ function renderProfile(p) {
     field('My share %', 'number', p.myPct, v => p.myPct = Math.min(100, Math.max(0, Number(v) || 0))),
     field('Broker shares losses', 'checkbox', p.shareLoss, v => p.shareLoss = v));
   const head1 = el('section'), sec = el('section');
-  head1.append(el('h2', p.name), totals(s));
+  head1.append(el('h2', p.name), totals(p, s));
   sec.append(fields);
   $('details').replaceChildren(head1, sec);
 
@@ -177,7 +230,8 @@ function renderProfile(p) {
   // same day: the investment counts before that day's return
   all.sort((a, b) => a.date.localeCompare(b.date) || Boolean(b.added) - Boolean(a.added));
   const rows = all.map(e => {
-    const tr = el('tr'), td = el('td'), del = el('button', 'Delete');
+    const tr = el('tr'), td = el('td'), del = iconButton('trash', `Delete ${e.date}`);
+    if (e.id === fresh) tr.className = 'fresh';
     tr.append(el('td', e.date));
     if (e.added) {
       running += e.paise;
@@ -187,9 +241,9 @@ function renderProfile(p) {
       running += x.mine;
       tr.append(el('td'), el('td', money(e.paise), signClass(e.paise)),
         el('td', money(x.mine), signClass(x.mine)), el('td', money(x.broker)));
-      const edit = el('button', 'Edit');
+      const edit = iconButton('edit', `Edit ${e.date}`);
       edit.onclick = () => startEdit(e);
-      td.append(edit, ' ');
+      td.append(edit);
     }
     tr.append(el('td', money(running)), el('td', e.note || '', 'note'));
     del.onclick = () => {
@@ -205,6 +259,7 @@ function renderProfile(p) {
   });
   table.append(...rows.reverse()); // newest first
   $('table').replaceChildren(table);
+  fresh = null;
 }
 
 function startEdit(e) {
@@ -235,12 +290,14 @@ $('form').onsubmit = ev => {
   };
   p.entries = p.entries.filter(e => e.id !== entry.id);
   p.entries.push(entry);
+  fresh = entry.id;
   stopEdit();
   save();
 };
 $('addInvestment').onsubmit = ev => {
   ev.preventDefault();
-  current().investments.push({ id: uid(), date: $('invDate').value, paise: Math.round(Number($('invAmount').value) * 100) });
+  fresh = uid();
+  current().investments.push({ id: fresh, date: $('invDate').value, paise: Math.round(Number($('invAmount').value) * 100) });
   $('invDialog').close();
   save();
 };
@@ -290,7 +347,7 @@ let userId = null, myEmail = '', canInvite = false, account = null; // account: 
 let version = null, unsaved = false, shares = [];
 let queue = Promise.resolve();
 const mine = () => account === userId;
-const status = text => $('sync').textContent = text;
+const status = text => $('sync').replaceChildren(...text ? [icon(text === 'Saved' ? 'check' : text === 'Saving…' ? 'loader' : 'alert'), text] : []);
 const blankData = () => upgrade({ people: [blank('Me'), blank('Father')] });
 const fetchRow = () => db.from('tracker_data').select('data, version').eq('user_id', account).maybeSingle();
 
@@ -467,6 +524,7 @@ function renderFamily() {
   const list = shares.filter(f => f.owner_id === userId);
   $('members').replaceChildren(...list.map(f => {
     const item = el('li'), del = el('button', 'Remove');
+    del.prepend(icon('trash'));
     del.onclick = async () => {
       if (!confirm(`Remove ${f.member_email}? They will lose access to your account.`)) return;
       const { error } = await db.from('family_members').delete().eq('owner_id', userId).eq('member_email', f.member_email);
@@ -475,6 +533,7 @@ function renderFamily() {
       render();
     };
     const actions = el('span', undefined, 'row'), invite = el('a', 'Send invite', 'back');
+    invite.prepend(icon('mail'));
     invite.href = inviteLink(f.member_email);
     actions.append(invite, del);
     item.append(el('span', f.member_email), actions);
