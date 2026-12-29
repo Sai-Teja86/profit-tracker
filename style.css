@@ -55,6 +55,7 @@ button.icon-inline { display: grid; place-items: center; width: 44px; padding: 0
 .login { max-width: 420px; margin-inline: auto; }
 .login form { display: grid; }
 #loginMsg { margin-top: var(--space-sm); }
+#google { width: 100%; margin-top: var(--space-md); }
 .tabs { margin-bottom: var(--space-lg); }
 .back[aria-current=page] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
 select { min-height: 44px; max-width: 100%; padding: var(--space-2xs) var(--space-sm); border: var(--rule-bar) solid var(--color-rule); border-radius: var(--radius-control); background: var(--color-card); color: var(--color-card-ink); }

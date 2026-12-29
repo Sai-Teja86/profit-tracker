@@ -270,7 +270,8 @@ $('import').onchange = async ev => {
 $('date').value = $('newStart').value = $('invDate').value = today();
 
 // Cloud sync. The publishable key is meant to be public; row level security protects the data.
-const db = window.supabase?.createClient('https://eistdoqsjkofaqgjcggg.supabase.co', 'sb_publishable_-3LFGuCROt3x2ICoL0rxaQ_NbSB-RJR');
+const API = 'https://eistdoqsjkofaqgjcggg.supabase.co', API_KEY = 'sb_publishable_-3LFGuCROt3x2ICoL0rxaQ_NbSB-RJR';
+const db = window.supabase?.createClient(API, API_KEY, { auth: { flowType: 'pkce' } });
 let userId = null, myEmail = '', account = null; // account: whose data is on screen
 let version = null, unsaved = false, shares = [];
 let queue = Promise.resolve();
@@ -522,7 +523,19 @@ async function idleOut() {
 }, { capture: true, passive: true }));
 setInterval(() => { if (userId && idleTooLong()) idleOut(); }, 30000);
 
+$('google').onclick = async () => {
+  localStorage.removeItem(SEEN);
+  const { error } = await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+  if (error) $('loginMsg').textContent = error.message;
+};
+// The button appears only once Google is switched on in Supabase.
+if (db) fetch(`${API}/auth/v1/settings`, { headers: { apikey: API_KEY } })
+  .then(r => r.json()).then(s => $('google').hidden = !s.external?.google).catch(() => {});
+// A refused Google sign-in comes back with the reason in the address.
+const refused = new URLSearchParams(location.search).get('error_description');
+
 showLogin();
+if (refused) $('loginMsg').textContent = 'Google sign-in was refused. Use an email that already has access.';
 if (db) db.auth.onAuthStateChange((event, session) => {
   // Deferred: calling Supabase inside this callback can deadlock.
   setTimeout(() => session ? start(session.user) : userId && leave(), 0);
