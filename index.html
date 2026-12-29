@@ -30,11 +30,12 @@
 <div id="family" hidden>
   <section class="card">
     <h2>Family</h2>
-    <p>People listed here can see and change everything in your account. Each signs in with their own login for that email.</p>
+    <p>People listed here can see and change everything in your account. They sign in with Google using that email. No mail is sent, so tell them yourself.</p>
     <form id="addMember">
       <label>Email <input id="memberEmail" type="email" maxlength="254" required></label>
       <button class="primary">Add member</button>
     </form>
+    <p id="noInvite" hidden>Only the account owner can invite family members.</p>
     <p id="familyMsg" role="alert"></p>
     <ul class="members" id="members"></ul>
   </section>

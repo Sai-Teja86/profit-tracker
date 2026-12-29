@@ -272,7 +272,7 @@ $('date').value = $('newStart').value = $('invDate').value = today();
 // Cloud sync. The publishable key is meant to be public; row level security protects the data.
 const API = 'https://eistdoqsjkofaqgjcggg.supabase.co', API_KEY = 'sb_publishable_-3LFGuCROt3x2ICoL0rxaQ_NbSB-RJR';
 const db = window.supabase?.createClient(API, API_KEY, { auth: { flowType: 'pkce' } });
-let userId = null, myEmail = '', account = null; // account: whose data is on screen
+let userId = null, myEmail = '', canInvite = false, account = null; // account: whose data is on screen
 let version = null, unsaved = false, shares = [];
 let queue = Promise.resolve();
 const mine = () => account === userId;
@@ -411,6 +411,7 @@ async function start(user) {
   if (owner && owner !== user.id) [KEY, DIRTY, OWNER, VIEW].forEach(k => localStorage.removeItem(k));
   userId = user.id;
   myEmail = user.email.toLowerCase();
+  canInvite = user.app_metadata?.provider === 'email'; // the database enforces this too
   account = userId;
   if (!await loadShares()) return loadFailed();
   const others = shares.filter(f => f.owner_id !== userId).map(f => f.owner_id);
@@ -440,6 +441,8 @@ function leave() {
 }
 
 function renderFamily() {
+  $('addMember').hidden = !canInvite;
+  $('noInvite').hidden = canInvite;
   const list = shares.filter(f => f.owner_id === userId);
   $('members').replaceChildren(...list.map(f => {
     const item = el('li'), del = el('button', 'Remove');
@@ -535,7 +538,7 @@ if (db) fetch(`${API}/auth/v1/settings`, { headers: { apikey: API_KEY } })
 const refused = new URLSearchParams(location.search).get('error_description');
 
 showLogin();
-if (refused) $('loginMsg').textContent = 'Google sign-in was refused. Use an email that already has access.';
+if (refused) $('loginMsg').textContent = 'Google sign-in was refused. Ask the account owner to add your email under Family.';
 if (db) db.auth.onAuthStateChange((event, session) => {
   // Deferred: calling Supabase inside this callback can deadlock.
   setTimeout(() => session ? start(session.user) : userId && leave(), 0);
